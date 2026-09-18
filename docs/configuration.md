@@ -58,6 +58,13 @@ pipeline builds it at `genome_index`. Use a directory for STAR and a file prefix
 the other aligners. Keep references immutable within a project; when changing a FASTA,
 use a new index path and output directory.
 
+## `program / star` and `program / bowtie2`
+
+STAR defaults to the benchmark's `end_to_end_unique` mode: `align_ends_type:
+"EndToEnd"`, `align_intron_max: 1` (no splicing), and
+`out_filter_multimap_nmax: 1` (unique mappings only). Bowtie2 defaults to
+`extra_params: "--sensitive"`.
+
 ## `program / homer / genome`
 
 A HOMER genome name such as `hg38`, `mm10` or `tair10`, matching a genome configured in

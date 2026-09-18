@@ -29,10 +29,10 @@ program:
     read_files_command: "gzip -dc"
     align_ends_type: "EndToEnd"
     align_intron_max: 1
-    out_filter_multimap_nmax: 1000
+    out_filter_multimap_nmax: 1
     genome_sa_index_nbases: 7
   bowtie2:
-    extra_params: "--very-sensitive"
+    extra_params: "--sensitive"
   hisat2:
     extra_params: "--very-sensitive"
   homer:

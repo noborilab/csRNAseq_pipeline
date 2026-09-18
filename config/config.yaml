@@ -34,14 +34,14 @@ program:
     # Gap open penalty:
     O: 999
   bowtie2:
-    extra_params: "--very-sensitive"
+    extra_params: "--sensitive"
   hisat2:
     extra_params: "--very-sensitive --no-spliced-alignment --no-softclip"
   star:
     read_files_command: "zcat"
     align_ends_type: "EndToEnd"
     align_intron_max: 1
-    out_filter_multimap_nmax: 1000
+    out_filter_multimap_nmax: 1
     # For small genomes lower this: min(14, floor(log2(genome_size_bp) / 2 - 1))
     # e.g. 12 for Arabidopsis (~135 Mb)
     genome_sa_index_nbases: 14

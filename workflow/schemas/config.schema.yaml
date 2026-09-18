@@ -156,7 +156,7 @@ properties:
         properties:
           extra_params:
             type: string
-            default: "--very-sensitive"
+            default: "--sensitive"
             description: Additional command-line flags passed to bowtie2.
       hisat2:
         type: object
@@ -189,11 +189,11 @@ properties:
               csRNA-seq reads.
           out_filter_multimap_nmax:
             type: integer
-            default: 1000
+            default: 1
             description: >
               Maximum number of loci a read may map to before being
-              discarded (--outFilterMultimapNmax). Multimappers are
-              subsequently removed by the MAPQ filter.
+              discarded (--outFilterMultimapNmax). The default of 1
+              retains only uniquely mapping reads.
           genome_sa_index_nbases:
             type: integer
             default: 14
