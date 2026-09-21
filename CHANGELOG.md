@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.8] - 2026-09-21
+
+### Changed
+- Lower the default HOMER TSS `ntagthreshold` from 5 to 3.
+
 ## [0.16.7] - 2026-09-21
 
 ### Fixed
@@ -630,7 +635,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read is forward-strand, which had crashed `rtracklayer::export.bw()`.
 - `zcat` on macOS cannot decompress `.gz` files; replaced with `gzip -dc` throughout.
 
-[Unreleased]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.7...HEAD
+[Unreleased]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.8...HEAD
+[0.16.8]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.7...v0.16.8
 [0.16.7]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.6...v0.16.7
 [0.16.6]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.5...v0.16.6
 [0.16.5]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.4...v0.16.5

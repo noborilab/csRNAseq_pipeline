@@ -51,7 +51,7 @@ program:
       extra_args: "-checkGC"
     tss:
       size: 100
-      ntagthreshold: 5
+      ntagthreshold: 3
       extra_args: "-includeSingleExons"
       # Optional gene annotation. Without it HOMER cannot pick the enrichment
       # threshold from annotated TSSs vs exons and silently uses default_log2_fold,

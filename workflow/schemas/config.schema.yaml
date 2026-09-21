@@ -231,7 +231,7 @@ properties:
                   resolution but may miss broad initiation regions.
               ntagthreshold:
                 type: integer
-                default: 5
+                default: 3
                 description: >
                   Minimum number of tags (reads) required to call a TSS
                   (-ntagThreshold). Increase to reduce noise at the cost
