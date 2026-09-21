@@ -600,9 +600,11 @@ rule make_tagdir:
     message:
         "Building tag directory for {wildcards.sample}"
     input:
-        INTERMEDIATE_DIR + "/bam/{sample}.sort.bam",
+        bam=INTERMEDIATE_DIR + "/bam/{sample}.sort.bam",
+        bai=INTERMEDIATE_DIR + "/bam/{sample}.sort.bam.bai",
     output:
-        directory(OUTPUT_DIR + "/tagdir/{sample}"),
+        td=directory(OUTPUT_DIR + "/tagdir/{sample}"),
+        counts=OUTPUT_DIR + "/qc/{sample}.tag_counts.tsv",
     log:
         OUTPUT_DIR + "/qc/{sample}.tagdir.log",
     benchmark:
@@ -612,10 +614,13 @@ rule make_tagdir:
     params:
         genome=config["program"]["homer"]["genome"],
         opt=config["program"]["homer"].get("tagdir", {}).get("extra_args", ""),
+        organelles=config["qc"]["organelle_chroms"],
     shell:
         """
-            bam2td {output} {input} -genome {params.genome} {params.opt} > {log} 2>&1
-            makeTagDirectory {output} -update -checkGC -genome {params.genome} >> {log} 2>&1
+            python {workflow.basedir}/scripts/make_tagdir.py \
+                --bam {input.bam:q} --tagdir {output.td:q} --counts {output.counts:q} \
+                --genome {params.genome:q} --extra-args={params.opt:q} \
+                --organelle-chroms {params.organelles:q} > {log:q} 2>&1
         """
 
 
@@ -769,6 +774,10 @@ rule gather_stats:
             OUTPUT_DIR + "/qc/" + s + ".aln.raw.txt"
             for s in sampletab["id"]
         ),
+        tag_counts=list(
+            OUTPUT_DIR + "/qc/" + s + ".tag_counts.tsv"
+            for s in sampletab["id"]
+        ),
     output:
         cs=OUTPUT_DIR + "/qc/stats_initial_cs.txt",
         inp=OUTPUT_DIR + "/qc/stats_initial_in.txt",
@@ -782,11 +791,10 @@ rule gather_stats:
         prefix=OUTPUT_DIR + "/tagdir",
         bg_prefix=OUTPUT_DIR + "/bedgraph",
         log_prefix=OUTPUT_DIR + "/qc",
-        organelle_chroms=" ".join(config.get("qc", {}).get("organelle_chroms", ["Pt", "Mt"])),
     shell:
         """
-            OUT_PREFIX={params.prefix} BG_PREFIX={params.bg_prefix} LOG_PREFIX={params.log_prefix} OUT={output.cs} ORGANELLE_CHROMS="{params.organelle_chroms}" bash {workflow.basedir}/scripts/gather_stats.sh {params.cs_names}
-            OUT_PREFIX={params.prefix} BG_PREFIX={params.bg_prefix} LOG_PREFIX={params.log_prefix} OUT={output.inp} ORGANELLE_CHROMS="{params.organelle_chroms}" bash {workflow.basedir}/scripts/gather_stats.sh {params.in_names}
+            OUT_PREFIX={params.prefix} BG_PREFIX={params.bg_prefix} LOG_PREFIX={params.log_prefix} OUT={output.cs} bash {workflow.basedir}/scripts/gather_stats.sh {params.cs_names}
+            OUT_PREFIX={params.prefix} BG_PREFIX={params.bg_prefix} LOG_PREFIX={params.log_prefix} OUT={output.inp} bash {workflow.basedir}/scripts/gather_stats.sh {params.in_names}
         """
 
 

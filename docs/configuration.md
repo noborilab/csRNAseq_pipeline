@@ -41,14 +41,21 @@ other non-nuclear chromosomes here to exclude them.
 
 ## `qc / organelle_chroms`
 
-Chromosomes to treat as organellar when computing `PctNuclear`. The pipeline subtracts
-reads that map to them from the total aligned count. Default `["Pt", "Mt"]`, for
-Arabidopsis.
+Chromosomes to exclude before building the tag directories used for TSS calling,
+quantification and tracks. Names must match the alignment reference exactly; the
+default is `["Pt", "Mt"]`, for Arabidopsis. The retained BAM is unchanged.
+
+Counts for excluded chromosomes are recorded separately in
+`qc/{sample}.tag_counts.tsv`, using the same `bam2td` options as the retained tags.
+`TotalReads` includes these counts and `OrganelleReads` records the excluded portion,
+so `PctNuclear` remains meaningful and `TotalReads - OrganelleReads` equals the
+retained tag count. Read-length and strand summaries describe the retained tags.
+Changing this list rebuilds tag directories and their downstream outputs.
 
 ```yaml
 qc:
   organelle_chroms: ["chrM"]          # human / mouse
-  organelle_chroms: []                # skip organelle subtraction
+  organelle_chroms: []                # retain all chromosomes
 ```
 
 ## `program / genome_index`
@@ -349,7 +356,7 @@ including their adjusted boundaries. It retains a cluster if at least
 (max(input_count, 1) / input_non_organelle_depth)
 ```
 
-Depth is `TotalReads - OrganelleReads` from the filtered tag directories, with organelles
+Depth is `TotalReads - OrganelleReads` from the tag-count accounting, with organelles
 defined by `qc / organelle_chroms`. These depths include non-organelle contigs omitted
 from `chrom_sizes`, so use consistent references and organelle definitions. The input
 floor is one read before depth normalization. This is an enrichment screen, not a

@@ -17,6 +17,7 @@ class StatsIOTests(unittest.TestCase):
             tagdir = root / "sample"
             tagdir.mkdir()
             (tagdir / "tagInfo.txt").write_text("genome=test\t1\t30\nchr1\t1\t30\n")
+            (root / "sample.tag_counts.tsv").write_text("TotalReads\t30\nOrganelleReads\t0\n")
             (root / "sample.trimming.txt").write_text("Processed 40 reads\nOutput 30 reads\n")
             (root / "sample.aln.raw.txt").write_text(
                 "PrimaryMapped\t30\nBelowMapq\t0\nFailedOtherFilters\t0\n")

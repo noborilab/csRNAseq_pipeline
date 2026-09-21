@@ -6,7 +6,7 @@ Tests live in `tests/` and are organised into four layers, from fastest to slowe
 |-------|---------|--------------|---------|
 | `schema` | `./tests/run_tests.sh schema` | Python + snakemake | samples.schema.yaml, config.schema.yaml |
 | `validate` | `./tests/run_tests.sh validate` | snakemake | DAG resolves; all rules present |
-| `unit` | `./tests/run_tests.sh unit` | R + edgeR + rtracklayer | R scripts in isolation |
+| `unit` | `./tests/run_tests.sh unit` | R + edgeR + rtracklayer; samtools + bam2td + HOMER | R scripts and focused regressions, including pre-tag organelle exclusion with preserved QC counts |
 | `e2e` | `./tests/run_tests.sh e2e` | all pipeline tools | Full pipeline on synthetic data |
 | `all` | `./tests/run_tests.sh all` | all | Everything, cheapest first |
 

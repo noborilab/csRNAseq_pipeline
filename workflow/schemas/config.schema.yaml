@@ -511,10 +511,11 @@ properties:
         default: ["Pt", "Mt"]
         description: >
           List of chromosome names to treat as organellar (non-nuclear).
-          Reads mapping to these chromosomes are subtracted from the total
-          to compute PctNuclear. For human data use ["chrM"]; for
+          Reads mapping to these chromosomes are excluded before building
+          the tag directories used downstream. Their tag counts are retained
+          separately to compute PctNuclear. For human data use ["chrM"]; for
           Arabidopsis the default ["Pt", "Mt"] is correct. Set to [] to
-          skip organelle subtraction.
+          disable organelle exclusion.
       mirnas:
         type: string
         default: ""

@@ -27,14 +27,14 @@ comparable row by row. Before acting on any of these numbers, it is worth readin
 | `tRNA5pPct` | The same measurement at mature tRNA 5′ ends, which requires a stranded `qc / trnas`. Signal at processed tRNA ends can be consistent with incomplete removal of 5′-monophosphate RNA. Interpretation also depends on precursor versus mature annotations, processing and mapping; this is a complementary indicator, not a reaction-specific diagnosis. |
 | `csFRiP` | Fraction of nuclear reads falling in csRNA-called TSSs. The default gate is 0.9; calibrate it for the organism, preparation and region set. It is not a direct purity measurement. |
 | `sFRiP` | Fraction of nuclear reads in input-called (small RNA) TSSs. |
-| `PctNuclear` | Percentage of reads on nuclear chromosomes, so excluding `qc / organelle_chroms`. |
+| `PctNuclear` | Percentage of tags retained after excluding `qc / organelle_chroms`, using separately recorded pre-exclusion counts. |
 | `csEnrichment` | Ratio of csRNA FRiP to input FRiP, so how enriched the capped initiation signal is over background. |
 | `sDepletion` | Inverse ratio of small RNA signal between csRNA and input libraries. |
 | `PretRNAPct` | Pre-tRNA reads over pre-tRNA reads plus reads in TSSs, so contaminant per unit of signal rather than per library read. Requires `qc / trnas`. |
 | `PhosEfficiency` | Ratio of pre-tRNA depletion in csRNA against input, measuring 5′-phosphate removal. |
 | `miRNADepletion` | Ratio of miRNA depletion in csRNA against input, an independent phosphorylation-efficiency metric. Requires `qc / mirnas`. |
 | `miRNAPct` | miRNA reads over miRNA reads plus reads in TSSs, the same basis as `PretRNAPct`, so the two contamination percentages are directly comparable. |
-| `StrandBalance` | Fraction of mapped reads on the + strand, around 0.5 in csRNA libraries. Large deviations flag adapter contamination, strand bias in library prep, or pile-ups at a few highly expressed loci. Looser bounds in input libraries, where small-RNA biology is genuinely strand-skewed. |
+| `StrandBalance` | Fraction of retained non-organelle tags on the + strand, around 0.5 in csRNA libraries. Large deviations flag adapter contamination, strand bias in library prep, or pile-ups at a few highly expressed loci. Looser bounds in input libraries, where small-RNA biology is genuinely strand-skewed. |
 | `TSSDetected` | Fraction of merged-set TSSs with at least one tag in this library. Low values flag undersequenced libraries. |
 | `FinalTSSDetected` | Final tables only. Fraction of `tss.final.bed` TSSs with at least one tag in this library. |
 | `NConsensusTSS`, `NFinalTSS`, `NFilteredTSS` | Final tables only. TSSs in `tss.consensus.bed`, TSSs retained in `tss.final.bed`, and TSSs the filters dropped. |
@@ -92,6 +92,7 @@ so a FAIL there has already had no effect on the TSS set that table describes.
 |------|-------------|
 | `qc/replicate_correlation.txt` | Pairwise Spearman and Pearson correlations between csRNA replicates of one `sample_name`, for the initial TSS set (`Stage=Initial`) and the filtered set (`Stage=Final`). Empty when no `sample_name` has two or more replicates. |
 | `qc/stats_initial_cs.txt`, `qc/stats_initial_in.txt` | Raw alignment and tag counts per library: `RawReads`, `TrimmedReads`, `AlignedReads`, `BelowMapqReads`, `FilteredOutReads`, `TotalReads`, the read-length summary, `OrganelleReads`, `PosReads`, `NegReads`. |
+| `qc/{sample}.tag_counts.tsv` | Pre-exclusion `TotalReads` and excluded `OrganelleReads`, counted with the configured bam2td options. Their difference is the number of tags retained downstream. |
 | `tss/{sample}.stats.txt` | HOMER's own report from TSS calling: cluster counts, the enrichment threshold it chose (`log2 fold vs. input`), and the true and false positive set sizes it chose from. The pipeline post-processes this file. It rewrites the promoter-distal and stable-transcript fractions to `na` when HOMER had no annotation and no RNA-seq to compute them from. HOMER otherwise reports its placeholders (100.00% and 0.00%) as measurements. Expect `na` in those two positions. |
 | `qc/{sample}.trimming.txt` | bfqutils trimming summary. |
 | `qc/{sample}.aln.txt` | samtools flagstat on the **filtered** BAM, so it reports 100% mapped for every library and says nothing about what the filter removed. `aln.raw.txt` is the file that does. |

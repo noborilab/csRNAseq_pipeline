@@ -33,7 +33,14 @@ for i in "$@"; do
             END {if (!found) print "NA"}' "$aln_raw" | tr -d '\n' >> "$OUT"
         printf "\t" >> "$OUT"
     done
-    grep "^genome=" "$OUT_PREFIX/$i/tagInfo.txt" | cut -f3 | tr -d '\n' >> "$OUT"
+    # Preserve pre-organelle-exclusion tag counts for PctNuclear. Reading only
+    # the nuclear tag directory would incorrectly make every sample 100% nuclear.
+    tag_counts="$LOG_PREFIX/${i}.tag_counts.tsv"
+    if [[ ! -f "$tag_counts" ]]; then
+        echo "ERROR: tag counts not found for sample $i ($tag_counts); rerun make_tagdir" >&2
+        exit 1
+    fi
+    awk -F'\t' '$1 == "TotalReads" {print $2}' "$tag_counts" | tr -d '\n' >> "$OUT"
     printf "\t" >> "$OUT"
     # Read-length summary from HOMER's own length histogram, which is built from the
     # filtered BAM, so these describe the reads that survived into the tagdir rather
@@ -83,15 +90,7 @@ for i in "$@"; do
         printf "NA\tNA\tNA\tNA\tNA" >> "$OUT"
     fi
     printf "\t" >> "$OUT"
-    # Summed and rounded inside awk, not in the shell: HOMER writes tag counts as floats,
-    # and a fractional total (multi-mapper weighting, bam2td -keepAll) comes back from awk
-    # in %.6g scientific notation, which bash integer arithmetic rejects outright with
-    # "syntax error: invalid arithmetic operator".
-    organelle_total=$(awk -F'\t' -v chroms="$ORGANELLE_CHROMS" '
-        BEGIN { n = split(chroms, a, /[[:space:]]+/)
-                for (k = 1; k <= n; k++) if (a[k] != "") want[a[k]] = 1 }
-        ($1 in want) { sum += $3 }
-        END { printf "%.0f", sum + 0 }' "$OUT_PREFIX/$i/tagInfo.txt")
+    organelle_total=$(awk -F'\t' '$1 == "OrganelleReads" {print $2}' "$tag_counts")
     printf "%s\t" "$organelle_total" >> "$OUT"
     # Missing position-zero frequencies are unknown, not measured zeros.
     awk -F'\t' '$1 == 0 && NF >= 2 && $2 != "" {print $2; found = 1; exit}
