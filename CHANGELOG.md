@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Honour `program.bfqutils.sequencing_adapter` for single-end trimming instead of
+  silently using bfqutils' built-in adapter. Paired-end merging remains
+  overlap-based and receives no adapter option.
+
+### Tests
+- Exercise single-end trimming with default and custom adapters, adapter changes
+  on restart, and paired-end merging with a custom adapter configured.
+
 ## [0.16.8] - 2026-09-21
 
 ### Changed

@@ -331,6 +331,7 @@ run_unit_smk() {
 }
 
 run_unit() {
+    run_step "trimming adapter regressions" python tests/scripts/test_trim_adapter.py
     run_step "tag directory organelle exclusion" python tests/scripts/test_tagdir_filter.py
     run_step "stats IO regressions" python tests/scripts/test_stats_io.py
     run_step "filter regressions" Rscript tests/scripts/test_filter_regressions.R

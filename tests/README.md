@@ -70,6 +70,12 @@ Giving them real values means putting signal at those loci, which would also mov
 
 ## Unit tests
 
+`python tests/scripts/test_trim_adapter.py` runs the production trim rule with
+real bfqutils on tiny single-end and paired-end FASTQs. It checks default and
+custom adapters, changing the configured adapter on restart, and that paired-end
+merging accepts no single-end adapter option. Snakemake, bfqutils and PyYAML are
+required; no aligner, HOMER or R is needed for these focused regressions.
+
 Each file in `tests/unit/*.smk` is a minimal Snakefile with just a single rule in it.
 Its inputs point at `tests/data/unit_fixtures/`, and its outputs go to a temporary
 directory the runner supplies. The R script under test is left completely unmodified,

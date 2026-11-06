@@ -1,5 +1,6 @@
 import os
 import sys
+import shlex
 from os.path import abspath
 from pathlib import Path
 import pandas as pd
@@ -355,7 +356,12 @@ rule trim:
         mem_mb=1000,
     params:
         max_len=config["filtering"]["max_read_length"],
-        adp=config["program"]["bfqutils"]["sequencing_adapter"],
+        # merge detects adapters from mate overlap and has no -a option.
+        adapter_args=lambda wildcards: (
+            ""
+            if sampletab.loc[wildcards.sample, "read_r2"]
+            else "-a " + shlex.quote(config["program"]["bfqutils"]["sequencing_adapter"])
+        ),
         zip_cmd=(
             f"pigz -p {PIGZ_THREADS}"
             if config["program"]["bfqutils"]["use_pigz"]
@@ -378,7 +384,7 @@ rule trim:
         """
             INPUTR1=`echo {input.r1:q} | sed 's/ /,/g'`
             INPUTR2=`echo {input.r2:q} | sed 's/ /,/g'`
-            bfqutils {params.trim_cmd} -m {params.max_len} $INPUTR1 $INPUTR2 \
+            bfqutils {params.trim_cmd} {params.adapter_args} -m {params.max_len} $INPUTR1 $INPUTR2 \
                 2> {log.trimming} \
             | bfqutils stats -O -N -l {log.lengths} -g {log.gc} \
                 -q {log.qual} -Q {log.ppqual} -b {log.ppbase} -k {log.kmer} \
