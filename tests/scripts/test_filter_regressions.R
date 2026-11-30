@@ -97,5 +97,33 @@ stopifnot(identical(read.delim(outputs$raw)$TSS, "TSS_1"))
 params$min_cs_in_ratio <- 0
 run_normalize()
 stopifnot(nrow(read.delim(outputs$raw)) == 10L)
+
+# A skip_calling library is normalised alongside the called ones but must not change
+# anything about them. condC is built to matter if it were allowed to: it is the only
+# library with reads at TSS_7, so it would carry that cluster through the CPM filter,
+# and its square-root count total is the largest, so it would become the TMM reference.
+cs <- read.delim(paste0(fixtures, "/tss.consensus.homer.raw.txt"), check.names = FALSE)
+cscols <- grep(" Tag Count", names(cs))
+params <- modifyList(params, list(min_cpm = 1, min_samples = 1, min_cs_in_ratio = 0,
+    cs_ids = "condA_csrna1 condA_csrna2 condB_csrna1",
+    paired_in_ids = "condA_input1 condA_input2 condA_input1",
+    called_ids = "condA_csrna1 condA_csrna2 condB_csrna1"))
+save_tables(); run_normalize()
+without <- lapply(outputs[c("raw", "norm", "normfactors")], read.delim)
+stopifnot(!"TSS_7" %in% without$raw$TSS)
+cs[["condC_csrna1 Tag Count (4 of 4)"]] <- ifelse(cs[[1]] == "TSS_7", 1000L, 500L)
+params$cs_ids <- "condA_csrna1 condA_csrna2 condB_csrna1 condC_csrna1"
+params$paired_in_ids <- "condA_input1 condA_input2 condA_input1 NA"
+save_tables(); run_normalize()
+with_skip <- lapply(outputs[c("raw", "norm", "normfactors")], read.delim)
+called <- c("condA_csrna1", "condA_csrna2", "condB_csrna1")
+stopifnot(identical(with_skip$raw$TSS, without$raw$TSS),
+          identical(with_skip$raw[called], without$raw[called]),
+          identical(with_skip$norm[called], without$norm[called]),
+          identical(with_skip$normfactors[with_skip$normfactors$sample %in% called, ],
+                    without$normfactors))
+skip_factor <- with_skip$normfactors$norm.factors[with_skip$normfactors$sample == "condC_csrna1"]
+stopifnot(length(skip_factor) == 1L, is.finite(skip_factor), skip_factor > 0,
+          "condC_csrna1" %in% names(with_skip$norm))
 unlink(tmp, recursive = TRUE)
 cat("Filter regression tests passed\n")

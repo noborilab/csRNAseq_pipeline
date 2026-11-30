@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Optional `input_control` sample-table column for csRNA libraries without a matched
+  input. `matched` (the default) keeps the current pairing requirement, `none` calls
+  TSSs without `-i`, and `skip_calling` processes a library without calling it, which
+  makes a run signal-only when every csRNA library carries it. A `skip_calling`
+  library in a run with called libraries is still quantified and normalised, but takes
+  no part in the filters, the called libraries' TMM fit or their replicate
+  correlations, so their outputs match a run without it. Input-derived QC
+  columns read `NA` for unpaired libraries, the `qc/min_log2_fold` gate is skipped for
+  them, the csRNA/input ratio filter counts paired libraries only, and a run with no
+  input libraries at all writes empty input-side tables. The QC tables gain an
+  `InputControl` column; every other output of a fully paired run is unchanged.
+
+### Changed
+- The `find_tss_initial` command now builds its `-i` argument from a param, so
+  Snakemake's default code rerun trigger will redo TSS calling and every step after it
+  in an existing results directory, although HOMER receives the same command for paired
+  libraries. Pass `--rerun-triggers mtime` to process only new or changed samples.
+
 ### Fixed
 - Honour `program.bfqutils.sequencing_adapter` for single-end trimming instead of
   silently using bfqutils' built-in adapter. Paired-end merging remains

@@ -10,6 +10,7 @@
 #   validate  Snakemake --lint and -n dry-run (fast)
 #   unit      R-script unit tests via mini Snakefiles (requires R + edgeR + rtracklayer)
 #   e2e       Full end-to-end pipeline run (requires all pipeline tools)
+#   input-control  End-to-end runs of libraries without a matched input
 #   star      End-to-end with STAR alignment
 #   bowtie2   End-to-end with bowtie2 alignment
 #   bwa-mem   End-to-end with bwa-mem alignment
@@ -399,6 +400,54 @@ run_ratio_e2e() {
     python tests/e2e/check_ratio_wiring.py "$tmp"
 }
 
+# ── input_control e2e ─────────────────────────────────────────────────────────
+# Libraries without a matched input. The three runs cover a mixed sheet (paired, none and
+# skip_calling side by side), a sheet with no input libraries at all, and a signal-only
+# sheet. The sheets that must be refused are checked with a dry run, since the refusal
+# happens while the Snakefile is parsed and nothing would run anyway.
+expect_refused() {
+    local sheet="$1" message="$2" extra=("${@:3}") tmp cfg out
+    tmp=$(mktemp -d)
+    # The ${a[@]+...} form because bash 3.2, the macOS default, calls an empty array
+    # unbound under set -u.
+    cfg=$(make_cfg "$tmp" "$tmp" "$tmp/index/genome.fa" --sample-table "$sheet" \
+        ${extra[@]+"${extra[@]}"})
+    if out=$(snakemake -n --cores 3 -s workflow/Snakefile --configfile "$cfg" 2>&1); then
+        echo "  FAIL: $sheet was accepted" >&2
+        rm -rf "$tmp" "$cfg"
+        return 1
+    fi
+    rm -rf "$tmp" "$cfg"
+    if ! grep -qF "$message" <<< "$out"; then
+        echo "  FAIL: $sheet was refused for the wrong reason:" >&2
+        echo "$out" | tail -5 >&2
+        return 1
+    fi
+    echo "  ok  $sheet refused: $message"
+}
+
+run_input_control_e2e() {
+    local dir=tests/data/input_control mode sheet tmp cfg
+    expect_refused "$dir/samples_forgotten_input.tsv" \
+        "All samples must have a matching csrna and input [condB_csrna1]" || return 1
+    expect_refused "$dir/samples_flag_conflict.tsv" \
+        "has input_control=none but matches input" || return 1
+    expect_refused "$dir/samples_no_inputs.tsv" \
+        "no csRNA library has a matched input" --min-ratio 0.01 || return 1
+    for mode in mixed no-inputs signal-only; do
+        sheet="$dir/samples_${mode//-/_}.tsv"
+        echo ""
+        echo "--- e2e: input_control ($mode) ---"
+        tmp=$(mktemp -d)
+        cfg=$(make_cfg "$tmp" "$tmp" "$tmp/index/genome.fa" --sample-table "$sheet")
+        snakemake --cores 4 -s workflow/Snakefile --configfile "$cfg" 2>&1 || {
+            rm -rf "$tmp" "$cfg"; return 1; }
+        python tests/e2e/check_input_control.py "$mode" "$tmp" || {
+            rm -rf "$tmp" "$cfg"; return 1; }
+        rm -rf "$tmp" "$cfg"
+    done
+}
+
 # ── per-aligner e2e ───────────────────────────────────────────────────────────
 # run_aligner_e2e PROG
 # Runs a full pipeline end-to-end with a non-default alignment program and
@@ -441,9 +490,13 @@ case "$CMD" in
     e2e)
         run_step "e2e" run_e2e
         run_step "e2e/ratio" run_ratio_e2e
+        run_step "e2e/input_control" run_input_control_e2e
         ;;
     ratio)
         run_step "e2e/ratio" run_ratio_e2e
+        ;;
+    input-control)
+        run_step "e2e/input_control" run_input_control_e2e
         ;;
     star)
         run_step "e2e/STAR" run_aligner_e2e "STAR"
@@ -463,13 +516,14 @@ case "$CMD" in
         run_unit
         run_step "e2e"         run_e2e
         run_step "e2e/ratio"   run_ratio_e2e
+        run_step "e2e/input_control" run_input_control_e2e
         run_step "e2e/STAR"    run_aligner_e2e "STAR"
         run_step "e2e/bowtie2" run_aligner_e2e "bowtie2"
         run_step "e2e/bwa-mem" run_aligner_e2e "bwa-mem"
         run_step "e2e/hisat2"  run_aligner_e2e "hisat2"
         ;;
     *)
-        echo "Usage: $0 [schema|validate|unit|e2e|ratio|star|bowtie2|bwa-mem|hisat2|all] [-k]" >&2
+        echo "Usage: $0 [schema|validate|unit|e2e|ratio|input-control|star|bowtie2|bwa-mem|hisat2|all] [-k]" >&2
         exit 1
         ;;
 esac

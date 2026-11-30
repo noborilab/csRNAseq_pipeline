@@ -19,12 +19,24 @@ quant_m <- as.matrix(quant[, tag_cols, drop = FALSE])
 colnames(quant_m) <- basename(gsub(' Tag Count .+', '', colnames(quant_m)))
 rownames(quant_m) <- quant[[1]]
 
+# Libraries marked skip_calling are quantified on the consensus set and normalised like
+# the rest, but must not influence anything about the called libraries: they take no
+# vote in the CPM or size-composition filters, and the TMM factors below are fitted
+# without them. Every library counts as called when the param is absent.
+called_ids <- snakemake@params[["called_ids"]]
+is_called <- if (is.null(called_ids)) {
+    rep(TRUE, ncol(quant_m))
+} else {
+    colnames(quant_m) %in% strsplit(called_ids, " ", fixed = TRUE)[[1]]
+}
+if (!any(is_called)) stop("no called csRNA library in the consensus quantification")
+
 # CPM filter on library-size CPM (before TMM, per edgeR best practice)
 min_cpm     <- snakemake@params[["min_cpm"]]
 min_samples <- snakemake@params[["min_samples"]]
 libsizes <- colSums(quant_m)
 cpm_lib  <- t(t(quant_m) / libsizes) * 1e6
-keep     <- rowSums(cpm_lib >= min_cpm) >= min_samples
+keep     <- rowSums(cpm_lib[, is_called, drop = FALSE] >= min_cpm) >= min_samples
 quant_m  <- quant_m[keep, , drop = FALSE]
 tss      <- tss[mcols(tss)[["name"]] %in% rownames(quant_m)]
 cat("CPM filter: kept ", sum(keep), " of ", length(keep), " consensus TSSs\n", sep = "")
@@ -50,6 +62,7 @@ max_top_frac     <- snakemake@params[["max_top_sizes_fraction"]]
 # get a vote, so a couple of stray reads cannot condemn it.
 size_filter <- function(comp, suffix, max_frac, min_reads, min_samples, label, why) {
     read_cols <- grep("\\.reads$", colnames(comp), value = TRUE)
+    read_cols <- read_cols[sub("\\.reads$", "", read_cols) %in% colnames(quant_m)[is_called]]
     num_cols  <- sub("\\.reads$", suffix, read_cols)
     if (!length(read_cols) || !all(num_cols %in% colnames(comp))) {
         stop("tss.consensus.sizes.txt lacks the ", suffix, " columns this filter needs (",
@@ -120,7 +133,17 @@ if (min_cs_in_ratio > 0) {
     }
     cs_ids <- strsplit(snakemake@params[["cs_ids"]], " ", fixed = TRUE)[[1]]
     in_ids <- strsplit(snakemake@params[["paired_in_ids"]], " ", fixed = TRUE)[[1]]
-    if (length(cs_ids) != length(in_ids) || !all(cs_ids %in% colnames(quant_m)) ||
+    if (length(cs_ids) != length(in_ids)) stop("invalid csRNA/input sample pairing")
+    # A library run without an input is paired with "NA" and has no ratio to screen on,
+    # so it takes no part here and tss_min_ratio_samples counts paired libraries only.
+    # Its clusters are still kept or dropped on what the paired libraries show.
+    paired <- in_ids != "NA"
+    if (!any(paired)) {
+        stop("tss_min_cs_in_ratio is above 0, but no csRNA library has a matched input")
+    }
+    cs_ids <- cs_ids[paired]
+    in_ids <- in_ids[paired]
+    if (!all(cs_ids %in% colnames(quant_m)) ||
         !all(in_ids %in% colnames(quant_in_m))) stop("invalid csRNA/input sample pairing")
 
     nuclear_depth <- function(path, ids) {
@@ -176,7 +199,20 @@ readr::write_tsv(as.data.frame(cbind(TSS = rownames(quant_m), quant_m)),
     snakemake@output[["raw"]])
 
 y <- DGEList(quant_m, group = gsub('_csrna[0-9]+$', '', colnames(quant_m)))
-y <- calcNormFactors(y, method = 'TMMwsp')
+y_called <- calcNormFactors(y[, is_called], method = 'TMMwsp')
+y[['samples']][['norm.factors']][is_called] <- y_called[['samples']][['norm.factors']]
+if (any(!is_called)) {
+    # A skip_calling library is fitted against the reference the called libraries chose
+    # (the one edgeR picks for TMMwsp, the largest sum of square-root counts) and put on
+    # their scale. TMMwsp compares each library with the reference alone, so its factor
+    # does not depend on the other libraries, and dividing by the geometric mean over the
+    # called libraries is the rescaling edgeR applied to them. The called factors above
+    # are therefore exactly what a run without these libraries would produce.
+    ref <- which(is_called)[which.max(colSums(sqrt(quant_m[, is_called, drop = FALSE])))]
+    f <- calcNormFactors(quant_m, method = 'TMMwsp', refColumn = ref)
+    y[['samples']][['norm.factors']][!is_called] <-
+        f[!is_called] / exp(mean(log(f[is_called])))
+}
 
 nf <- y[['samples']]
 nf[['sample']] <- rownames(nf)

@@ -1,0 +1,2 @@
+sample_name	sample_type	replicate	read_r1	input_control
+condA	csrna	1	tests/data/reads/condA_csrna1.r1.fq.gz	no_input

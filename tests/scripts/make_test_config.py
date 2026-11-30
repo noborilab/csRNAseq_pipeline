@@ -46,6 +46,8 @@ def main():
                         "program/homer/tss/default_log2_fold)")
     p.add_argument("--gtf", default=None,
                    help="Set program/homer/tss/gtf (repo-relative path)")
+    p.add_argument("--sample-table", default=None,
+                   help="Use this sample sheet (repo-relative) instead of tests/data/samples.tsv")
     p.add_argument("--alignment-program",
                    choices=["bwa-aln", "bwa-mem", "STAR", "bowtie2", "hisat2"],
                    default=None)
@@ -65,6 +67,8 @@ def main():
             return os.path.join(REPO, rel)
         return rel
 
+    if args.sample_table is not None:
+        cfg["sample_table"] = args.sample_table
     cfg["sample_table"]  = abs_fixture(cfg.get("sample_table"))
     cfg["chrom_sizes"]   = abs_fixture(cfg.get("chrom_sizes"))
     cfg["genome_fasta"]  = abs_fixture(cfg.get("genome_fasta"))

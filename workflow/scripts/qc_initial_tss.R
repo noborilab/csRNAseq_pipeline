@@ -32,20 +32,33 @@ stats_in <- read.table(trimws(STATS_IN), header=TRUE, sep="\t", na.strings=c("",
 # Build the cs->in pairing from the explicit id lists passed by Snakemake.
 # This handles csRNA samples that share an input with a different sample_name
 # (via the input_name column in the sample sheet).
+# A library run without an input (input_control none or skip_calling) is paired with "NA",
+# which becomes a real NA here. Its row of stats_in_cs is then all NA, so every
+# input-derived column (InputCappedPct, csEnrichment, sDepletion, PhosEfficiency,
+# miRNADepletion) comes out NA for it without any further special-casing.
 cs_ids <- strsplit(snakemake@params[["cs_ids"]], " ", fixed = TRUE)[[1]]
 paired_in_ids <- strsplit(snakemake@params[["paired_in_ids"]], " ", fixed = TRUE)[[1]]
+paired_in_ids[paired_in_ids == "NA"] <- NA
 cs_to_in <- setNames(paired_in_ids, cs_ids)
+cs_control <- setNames(strsplit(snakemake@params[["input_controls"]], " ", fixed = TRUE)[[1]], cs_ids)
 
-m <- cs_to_in[stats_cs[['Sample']]]
-if (anyNA(m)) {
+unknown <- setdiff(stats_cs[['Sample']], cs_ids)
+if (length(unknown)) {
   stop("ERROR: could not find paired input for csRNA sample(s): ",
-       paste(stats_cs[['Sample']][is.na(m)], collapse = ", "))
+       paste(unknown, collapse = ", "))
 }
+m <- cs_to_in[stats_cs[['Sample']]]
 stats_in_cs <- stats_in[match(m, stats_in[['Sample']]), ]
+matched <- unname(cs_control[stats_cs[['Sample']]] == "matched")
 
 # group: csRNA sample_name group (for replicate correlation grouping).
 # Replicates of the same condition share sample_name, so strip the type+rep suffix.
 stats_cs[['group']] <- gsub("_csrna[0-9]+$", "", stats_cs[['Sample']])
+# Replicates are correlated within their sample_name group, except that skip_calling
+# libraries form a group of their own, so they cannot move a called library's
+# MinReplCorr. They are still correlated with each other.
+skip_calling <- unname(cs_control[stats_cs[['Sample']]] == 'skip_calling')
+corr_group <- ifelse(skip_calling, paste0(stats_cs[['group']], ':skip_calling'), stats_cs[['group']])
 
 quant_csTSS_csRNA <- suppressWarnings(suppressMessages(readr::read_tsv(trimws(QUANT_csTSS_csRNA))))
 quant_csTSS_input <- suppressWarnings(suppressMessages(readr::read_tsv(trimws(QUANT_csTSS_input))))
@@ -118,17 +131,17 @@ stats_in[['TSSDetected']] <- colMeans(as.matrix(quant_inTSS_input_m) > 0)[stats_
 stats_cs[['MinReplCorrSpearman']] <- NA_real_
 stats_cs[['MinReplCorrPearson']]  <- NA_real_
 repl_cor_long <- list()
-for (k in unique(stats_cs[['group']])) {
-    samples_k <- stats_cs[['Sample']][stats_cs[['group']] == k]
+for (k in unique(corr_group)) {
+    samples_k <- stats_cs[['Sample']][corr_group == k]
     if (length(samples_k) < 2) next
     m_k <- as.matrix(quant_csTSS_csRNA_m[, samples_k])
     cor_sp <- cor(m_k, method = 'spearman')
     cor_pe <- cor(log1p(m_k), method = 'pearson')
     diag(cor_sp) <- NA
     diag(cor_pe) <- NA
-    stats_cs[stats_cs[['group']] == k, 'MinReplCorrSpearman'] <-
+    stats_cs[corr_group == k, 'MinReplCorrSpearman'] <-
         apply(cor_sp, 1, min, na.rm = TRUE)[samples_k]
-    stats_cs[stats_cs[['group']] == k, 'MinReplCorrPearson'] <-
+    stats_cs[corr_group == k, 'MinReplCorrPearson'] <-
         apply(cor_pe, 1, min, na.rm = TRUE)[samples_k]
     pairs <- which(upper.tri(cor_sp), arr.ind = TRUE)
     if (nrow(pairs)) {
@@ -206,11 +219,15 @@ stats_cs[['Log2FoldThreshold']] <- vapply(stats_cs[['Sample']], read_log2_thresh
                                           numeric(1), dir = TSS_DIR, USE.NAMES = FALSE)
 stats_in[['Log2FoldThreshold']] <- vapply(stats_in[['Sample']], read_log2_threshold,
                                           numeric(1), dir = TSS_DIR, USE.NAMES = FALSE)
+# A library called without an input has no enrichment threshold against one, whatever
+# HOMER wrote on that line, and a skip_calling library has no stats file at all.
+stats_cs[['Log2FoldThreshold']][!matched] <- NA_real_
 
 # Status is a bare Ok/FAIL, which says nothing about which gate tripped. StatusReason
 # names them, so a library that fails is legible without re-deriving every gate by hand.
 # A gate that cannot be evaluated counts as a failure: an NA is not evidence that the
-# library is sound.
+# library is sound. The one exception is the enrichment gate on a library with no matched
+# input, which is not evaluated at all rather than failed; InputControl says why.
 qc_status <- function(gates) {
     fails <- do.call(cbind, lapply(gates, function(g) is.na(g) | !g))
     colnames(fails) <- names(gates)
@@ -227,12 +244,13 @@ status <- qc_status(list(
     # >= rather than >, so a library using exactly the configured floor passes. That is
     # the common case: with no annotation every library lands on default_log2_fold, which
     # is also what this gate falls back to.
-    Log2FoldThreshold = stats_cs[['Log2FoldThreshold']] >= MIN_LOG2_FOLD
+    Log2FoldThreshold = ifelse(matched, stats_cs[['Log2FoldThreshold']] >= MIN_LOG2_FOLD, TRUE)
 ))
 # This is the Status that acts: collect_consensus_tss reads this table, not the final
 # one, so a FAIL here can change the TSS set when exclude_failed_from_consensus is on.
 stats_cs[['Status']] <- status[['Status']]
 stats_cs[['StatusReason']] <- status[['StatusReason']]
+stats_cs[['InputControl']] <- unname(cs_control[stats_cs[['Sample']]])
 
 readr::write_tsv(stats_cs, OUT_CS)
 readr::write_tsv(stats_in, OUT_IN)

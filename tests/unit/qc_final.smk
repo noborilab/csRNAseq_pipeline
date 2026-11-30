@@ -76,6 +76,7 @@ rule test_qc_final_tss:
     params:
         cs_ids="condA_csrna1 condA_csrna2 condB_csrna1",
         paired_in_ids="condA_input1 condA_input2 condA_input1",
+        input_controls="matched matched matched",
         mirnas=config.get("qc", {}).get("mirnas") or "",
         trnas=config.get("qc", {}).get("trnas") or "",
         min_cs_frip=gate("min_cs_frip_final", config["qc"]["min_cs_frip"]),

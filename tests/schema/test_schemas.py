@@ -66,6 +66,15 @@ class TestSamplesSchema:
         with pytest.raises(Exception):
             validate_samples(os.path.join(REPO, "tests", "schema", "samples_bad_type.tsv"))
 
+    def test_input_control_values_pass(self):
+        """Every input_control value the pipeline understands validates."""
+        validate_samples(os.path.join(REPO, "tests", "schema", "samples_input_control.tsv"))
+
+    def test_bad_input_control_fails(self):
+        """An input_control value outside matched/none/skip_calling must fail."""
+        with pytest.raises(Exception):
+            validate_samples(os.path.join(REPO, "tests", "schema", "samples_bad_input_control.tsv"))
+
 
 # ── config.schema.yaml ─────────────────────────────────────────────────────────
 

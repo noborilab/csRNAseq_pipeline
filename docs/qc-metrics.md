@@ -12,7 +12,7 @@ comparable row by row. Before acting on any of these numbers, it is worth readin
 
 | Column | Description |
 |--------|-------------|
-| `Log2FoldThreshold` | The enrichment threshold this library's TSS calling used, read back from `tss/<sample>.stats.txt`. Chosen by HOMER from the data when an annotation is available, otherwise `program / homer / tss / default_log2_fold`. Gated by `qc / min_log2_fold`. It reads `NA` when HOMER wrote no threshold at all. That happens for a library with no valid TSSs, where HOMER hits a division by zero on the way to the promoter-distal fraction and stops its report early. `NA` counts as a failure, and input libraries commonly show it. |
+| `Log2FoldThreshold` | The enrichment threshold this library's TSS calling used, read back from `tss/<sample>.stats.txt`. Chosen by HOMER from the data when an annotation is available, otherwise `program / homer / tss / default_log2_fold`. Gated by `qc / min_log2_fold`. It reads `NA` when HOMER wrote no threshold at all. That happens for a library with no valid TSSs, where HOMER hits a division by zero on the way to the promoter-distal fraction and stops its report early. `NA` counts as a failure, and input libraries commonly show it. For a csRNA library with no matched input (`InputControl` other than `matched`) it is always `NA` and the gate is skipped rather than failed. |
 | `AlignedReads` | Reads with a primary alignment, counted before filtering. `TrimmedReads` minus this is the reads that never aligned. |
 | `BelowMapqReads` | Aligned reads discarded by `filtering / alignment_mapq`, which in practice means multi-mappers. |
 | `FilteredOutReads` | Aligned reads that cleared MAPQ and were then discarded by `exclude_flags`, `include_flags`, `min_alignment_length` or `max_mismatch`. |
@@ -42,6 +42,7 @@ comparable row by row. Before acting on any of these numbers, it is worth readin
 | `MinReplCorrPearson` | The same on log1p-transformed counts. |
 | `Status` | `Ok` or `FAIL`, from the gates named in `StatusReason`. A gate the pipeline cannot evaluate, an `NA` csFRiP say, counts as a failure rather than a pass. csRNA only. |
 | `StatusReason` | Comma-separated gates that tripped, empty when `Status` is `Ok`. |
+| `InputControl` | The library's `input_control` from the sample table: `matched`, `none` (called without an input) or `skip_calling` (not called). Columns computed against the paired input, such as `csEnrichment`, `sDepletion` and `PhosEfficiency`, read `NA` unless this is `matched`. csRNA only. |
 
 ## Reading these numbers
 

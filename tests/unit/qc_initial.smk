@@ -55,5 +55,6 @@ rule test_qc_initial_tss:
         # condB_csrna1→condA_input1 (shared via input_name)
         cs_ids="condA_csrna1 condA_csrna2 condB_csrna1",
         paired_in_ids="condA_input1 condA_input2 condA_input1",
+        input_controls="matched matched matched",
     script:
         "../../workflow/scripts/qc_initial_tss.R"

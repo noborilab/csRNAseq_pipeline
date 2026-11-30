@@ -1,8 +1,12 @@
 suppressWarnings(suppressMessages(suppressPackageStartupMessages(library(rtracklayer))))
 
+# "NA" pairs a library run without an input, as in qc_initial_tss.R: its row of
+# stats_in_cs is all NA, and so is every input-derived column.
 cs_ids        <- strsplit(snakemake@params[["cs_ids"]],        " ", fixed = TRUE)[[1]]
 paired_in_ids <- strsplit(snakemake@params[["paired_in_ids"]], " ", fixed = TRUE)[[1]]
+paired_in_ids[paired_in_ids == "NA"] <- NA
 cs_to_in      <- setNames(paired_in_ids, cs_ids)
+cs_control    <- setNames(strsplit(snakemake@params[["input_controls"]], " ", fixed = TRUE)[[1]], cs_ids)
 
 # Gates come from params, not snakemake@config, so that editing one is a change Snakemake
 # can see; and they are the final gates (qc/min_cs_frip_final and min_pct_nuclear_final,
@@ -42,12 +46,14 @@ read_log2_threshold <- function(sample, dir) {
 stats_cs <- read.table(trimws(snakemake@input[["stats_cs"]]), header = TRUE, sep = "\t", na.strings = c("", "NA", "na"), stringsAsFactors = FALSE)
 stats_in <- read.table(trimws(snakemake@input[["stats_in"]]), header = TRUE, sep = "\t", na.strings = c("", "NA", "na"), stringsAsFactors = FALSE)
 
-m <- cs_to_in[stats_cs[["Sample"]]]
-if (anyNA(m)) {
+unknown <- setdiff(stats_cs[["Sample"]], cs_ids)
+if (length(unknown)) {
   stop("ERROR: could not find paired input for csRNA sample(s): ",
-       paste(stats_cs[["Sample"]][is.na(m)], collapse = ", "))
+       paste(unknown, collapse = ", "))
 }
+m <- cs_to_in[stats_cs[["Sample"]]]
 stats_in_cs <- stats_in[match(m, stats_in[["Sample"]]), ]
+matched <- unname(cs_control[stats_cs[["Sample"]]] == "matched")
 
 stats_cs[["NuclearReads"]]    <- with(stats_cs, TotalReads - OrganelleReads)
 stats_in[["NuclearReads"]]    <- with(stats_in, TotalReads - OrganelleReads)
@@ -127,27 +133,34 @@ n_consensus <- length(tss_consensus)
 stats_cs[["NConsensusTSS"]] <- n_consensus
 stats_cs[["NFinalTSS"]]     <- n_final
 stats_cs[["NFilteredTSS"]]  <- n_consensus - n_final
-stats_in[["NConsensusTSS"]] <- n_consensus
-stats_in[["NFinalTSS"]]     <- n_final
-stats_in[["NFilteredTSS"]]  <- n_consensus - n_final
+# rep_len, because a run with no input libraries has a zero-row stats_in and R will not
+# recycle a single value into no rows.
+stats_in[["NConsensusTSS"]] <- rep_len(n_consensus, nrow(stats_in))
+stats_in[["NFinalTSS"]]     <- rep_len(n_final, nrow(stats_in))
+stats_in[["NFilteredTSS"]]  <- rep_len(n_consensus - n_final, nrow(stats_in))
 
 # ── Replicate correlation on final TSS counts ────────────────────────────────
 
 stats_cs[["group"]] <- gsub("_csrna[0-9]+$", "", stats_cs[["Sample"]])
+# Replicates are correlated within their sample_name group, except that skip_calling
+# libraries form a group of their own, so they cannot move a called library's
+# MinReplCorr. They are still correlated with each other.
+skip_calling <- unname(cs_control[stats_cs[["Sample"]]] == "skip_calling")
+corr_group <- ifelse(skip_calling, paste0(stats_cs[["group"]], ":skip_calling"), stats_cs[["group"]])
 stats_cs[["MinReplCorrSpearman"]] <- NA_real_
 stats_cs[["MinReplCorrPearson"]]  <- NA_real_
 repl_cor_long <- list()
-for (k in unique(stats_cs[["group"]])) {
-    samples_k <- stats_cs[["Sample"]][stats_cs[["group"]] == k]
+for (k in unique(corr_group)) {
+    samples_k <- stats_cs[["Sample"]][corr_group == k]
     if (length(samples_k) < 2) next
     m_k    <- as.matrix(quant_cs_m[, samples_k, drop = FALSE])
     cor_sp <- cor(m_k, method = "spearman")
     cor_pe <- cor(log1p(m_k), method = "pearson")
     diag(cor_sp) <- NA
     diag(cor_pe) <- NA
-    stats_cs[stats_cs[["group"]] == k, "MinReplCorrSpearman"] <-
+    stats_cs[corr_group == k, "MinReplCorrSpearman"] <-
         apply(cor_sp, 1, min, na.rm = TRUE)[samples_k]
-    stats_cs[stats_cs[["group"]] == k, "MinReplCorrPearson"] <-
+    stats_cs[corr_group == k, "MinReplCorrPearson"] <-
         apply(cor_pe, 1, min, na.rm = TRUE)[samples_k]
     pairs <- which(upper.tri(cor_sp), arr.ind = TRUE)
     if (nrow(pairs)) {
@@ -264,10 +277,12 @@ stats_cs[["Log2FoldThreshold"]] <- vapply(stats_cs[["Sample"]], read_log2_thresh
                                           numeric(1), dir = TSS_DIR, USE.NAMES = FALSE)
 stats_in[["Log2FoldThreshold"]] <- vapply(stats_in[["Sample"]], read_log2_threshold,
                                           numeric(1), dir = TSS_DIR, USE.NAMES = FALSE)
+stats_cs[["Log2FoldThreshold"]][!matched] <- NA_real_
 
 # Same gate-to-Status logic as qc_initial_tss.R, against the final numbers. StatusReason
 # names the gates that tripped; an NA gate counts as a failure, since a gate that cannot
-# be evaluated is not evidence that the library is sound.
+# be evaluated is not evidence that the library is sound. The enrichment gate is skipped
+# rather than failed for a library with no matched input, as in the initial table.
 qc_status <- function(gates) {
     fails <- do.call(cbind, lapply(gates, function(g) is.na(g) | !g))
     colnames(fails) <- names(gates)
@@ -281,12 +296,13 @@ qc_status <- function(gates) {
 status <- qc_status(list(
     csFRiP            = stats_cs[["csFRiP"]]     > MIN_CS_FRIP,
     PctNuclear        = stats_cs[["PctNuclear"]] > MIN_PCT_NUCLEAR,
-    Log2FoldThreshold = stats_cs[["Log2FoldThreshold"]] >= MIN_LOG2_FOLD
+    Log2FoldThreshold = ifelse(matched, stats_cs[["Log2FoldThreshold"]] >= MIN_LOG2_FOLD, TRUE)
 ))
 # Advisory: collect_consensus_tss reads the initial Status, so a FAIL here has already
 # had no effect on the TSS set this table describes.
 stats_cs[["Status"]] <- status[["Status"]]
 stats_cs[["StatusReason"]] <- status[["StatusReason"]]
+stats_cs[["InputControl"]] <- unname(cs_control[stats_cs[["Sample"]]])
 
 readr::write_tsv(stats_cs, snakemake@output[["qc_cs"]])
 readr::write_tsv(stats_in, snakemake@output[["qc_in"]])

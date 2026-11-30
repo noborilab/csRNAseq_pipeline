@@ -26,9 +26,19 @@ if "read_r2" not in sampletab.columns:
     sampletab["read_r2"] = ""
 if "input_name" not in sampletab.columns:
     sampletab["input_name"] = ""
+# input_control says how a csRNA library relates to an input. "matched" (the default, and
+# the only value an input row may carry) requires exactly one paired input, as the pipeline
+# always has; "none" calls TSSs without one; "skip_calling" makes no TSS calls at all.
+# Opt-in per row, so a forgotten input still fails loudly rather than quietly turning into
+# an unfiltered library.
+if "input_control" not in sampletab.columns:
+    sampletab["input_control"] = "matched"
 sampletab["replicate"] = sampletab["replicate"].fillna(1).astype(int)
 sampletab["read_r2"] = sampletab["read_r2"].fillna("").astype(str)
 sampletab["input_name"] = sampletab["input_name"].fillna("").astype(str)
+sampletab["input_control"] = (
+    sampletab["input_control"].fillna("").astype(str).str.strip().replace("", "matched")
+)
 validate(sampletab, "schemas/samples.schema.yaml")
 sampletab["sample_name"] = sampletab["sample_name"].str.strip()
 sampletab["input_name"] = sampletab["input_name"].str.strip()
@@ -49,6 +59,28 @@ if sampletab["id"].duplicated().any():
 sampletab = sampletab.set_index("id", drop=False)
 sampletab["read_r1"] = sampletab["read_r1"].str.strip()
 sampletab["read_r2"] = sampletab["read_r2"].str.strip()
+
+_bad_control = sampletab[
+    (sampletab["sample_type"] == "input") & (sampletab["input_control"] != "matched")
+]
+if _bad_control.shape[0]:
+    sys.exit(
+        "ERROR: input_control applies to csRNA rows only; leave it empty on input rows "
+        f"{_bad_control['id'].tolist()}"
+    )
+
+CS_IDS = list(sampletab["id"][sampletab["sample_type"] == "csrna"])
+IN_IDS = list(sampletab["id"][sampletab["sample_type"] == "input"])
+# Libraries that get TSS calls: every input, and every csRNA library not marked
+# skip_calling. Only these have tss/<id>.* files and only their csRNA members can enter
+# the consensus; a skip_calling library is otherwise processed and quantified like any
+# other csRNA library.
+CALL_TAB = sampletab[sampletab["input_control"] != "skip_calling"]
+CALL_IDS = list(CALL_TAB["id"])
+CALL_CS_IDS = list(CALL_TAB["id"][CALL_TAB["sample_type"] == "csrna"])
+# A run in which no csRNA library is called is signal-only: tag directories, raw
+# bedGraphs and read-flow statistics, with no consensus, quantification or QC tables.
+CALLING = bool(CALL_CS_IDS)
 
 try:
     chromsizes = pd.read_csv(
@@ -192,12 +224,30 @@ if NEED_INDEX and not config.get("genome_fasta"):
 
 def get_matching_sample(s):
     """Return the id of the input tag dir paired to csRNA sample s.
-    On csRNA rows, input_name (if set) overrides sample_name for the lookup."""
+    On csRNA rows, input_name (if set) overrides sample_name for the lookup.
+
+    Returns None for a csRNA row whose input_control is not "matched". Such a row must not
+    also match an input, because whether that input was meant to be used would then be
+    anyone's guess."""
     s_rep = sampletab.loc[s, "replicate"]
     s_name = sampletab.loc[s, "sample_name"]
     s_type = sampletab.loc[s, "sample_type"]
     if s_type == "csrna":
         lookup_name = sampletab.loc[s, "input_name"] or s_name
+        s_control = sampletab.loc[s, "input_control"]
+        if s_control != "matched":
+            s_match = sampletab[
+                (sampletab["sample_type"] == "input")
+                & (sampletab["replicate"] == s_rep)
+                & (sampletab["sample_name"] == lookup_name)
+            ]
+            if s_match.shape[0]:
+                sys.exit(
+                    f"ERROR: csrna sample [{s}] has input_control={s_control} but matches "
+                    f"input {s_match['id'].tolist()}. Clear input_control to pair them, "
+                    "or remove or rename the input row."
+                )
+            return None
         s_match = sampletab.loc[sampletab["sample_type"] == "input"]
         if s_match.shape[0] == 0:
             sys.exit(f"ERROR: All samples must have a matching csrna and input [{s}]")
@@ -229,7 +279,9 @@ def _validate_input_has_dependents(inp):
     """Check that at least one csRNA sample depends on input sample inp."""
     inp_rep = sampletab.loc[inp, "replicate"]
     inp_name = sampletab.loc[inp, "sample_name"]
-    cs_rows = sampletab.loc[sampletab["sample_type"] == "csrna"]
+    cs_rows = sampletab.loc[
+        (sampletab["sample_type"] == "csrna") & (sampletab["input_control"] == "matched")
+    ]
     effective_names = cs_rows["input_name"].where(
         cs_rows["input_name"] != "", cs_rows["sample_name"]
     )
@@ -249,23 +301,73 @@ for cs in sampletab.loc[sampletab["sample_type"] == "csrna", "id"]:
 for inp in sampletab.loc[sampletab["sample_type"] == "input", "id"]:
     _validate_input_has_dependents(inp)
 
+
+def paired_in_ids():
+    """The input paired with each csRNA library, in CS_IDS order, as the space-separated
+    list the R scripts expect. "NA" stands in for a library run without an input, which
+    can never collide with a real id because every id ends in its type and replicate."""
+    return " ".join(get_matching_sample(cs) or "NA" for cs in CS_IDS)
+
+
+def control_tagdir(s):
+    """The tag directory find_tss_initial hands HOMER as -i for library s, or None for a
+    csRNA library run without an input."""
+    m = get_matching_sample(s)
+    return OUTPUT_DIR + "/tagdir/" + m if m else None
+
+
+# What an annotatePeaks quantification over no input libraries is written as: HOMER's own
+# leading columns and no " Tag Count" columns, so the R scripts read zero libraries out of
+# it through the same path they read real tables, and every input-derived number for an
+# unpaired library comes out NA. annotatePeaks itself cannot do this, since -d with no tag
+# directory after it is an error. Escaped for printf.
+NO_LIBRARIES_TABLE = "\\t".join(
+    ["PeakID", "Chr", "Start", "End", "Strand", "Peak Score", "Focus Ratio/Region Size"]
+)
+
+
 # Validate tss_min_reps: a value above the maximum replicate count would yield
 # an empty consensus set; a value above the minimum silently drops conditions.
+# Counted over the libraries that are called, since only those enter the consensus.
 _min_reps = config["filtering"]["tss_min_reps"]
 _reps_per_cond = (
-    sampletab[sampletab["sample_type"] == "csrna"].groupby("sample_name").size()
+    CALL_TAB[CALL_TAB["sample_type"] == "csrna"].groupby("sample_name").size()
 )
-if _min_reps > _reps_per_cond.max():
+if CALLING and _min_reps > _reps_per_cond.max():
     sys.exit(
         f"ERROR: tss_min_reps={_min_reps} exceeds the maximum csRNA replicate "
         f"count ({_reps_per_cond.max()}); the consensus TSS set would be empty."
     )
-if _min_reps > _reps_per_cond.min():
+if CALLING and _min_reps > _reps_per_cond.min():
     _short = _reps_per_cond[_reps_per_cond < _min_reps].index.tolist()
     sys.stderr.write(
         f"WARNING: tss_min_reps={_min_reps} but the following sample_name "
         f"groups have fewer csRNA replicates: {_short}. They will not "
         "contribute to the consensus TSS set.\n"
+    )
+if not CALLING:
+    sys.stderr.write(
+        "NOTE: every csRNA library has input_control=skip_calling, so this is a "
+        "signal-only run: tag directories, raw bedGraphs and read-flow statistics only.\n"
+    )
+
+_unpaired_called = [
+    cs for cs in CALL_CS_IDS if sampletab.loc[cs, "input_control"] == "none"
+]
+if _unpaired_called:
+    sys.stderr.write(
+        "WARNING: these csRNA libraries are called without an input and contribute to "
+        f"the consensus TSS set: {_unpaired_called}. Their calls had no "
+        "input-enrichment filter, so small-RNA clusters a matched input would have "
+        "removed can enter the shared set.\n"
+    )
+
+if config["filtering"].get("tss_min_cs_in_ratio", 0) > 0 and CALLING and not any(
+    sampletab.loc[cs, "input_control"] == "matched" for cs in CS_IDS
+):
+    sys.exit(
+        "ERROR: filtering/tss_min_cs_in_ratio is above 0, but no csRNA library has a "
+        "matched input to compute the ratio against. Set it to 0 or add input libraries."
     )
 
 # Make sure no spaces in fastq filenames
@@ -288,6 +390,25 @@ onstart:
         sys.exit("ERROR: This workflow requires minimum --cores 3.")
 
 
+# Everything downstream of TSS calling, which a signal-only run does not build.
+FINAL_TARGETS = (
+    [
+        OUTPUT_DIR + "/qc/qc_initial_cs.txt",
+        OUTPUT_DIR + "/qc/qc_initial_in.txt",
+        OUTPUT_DIR + "/qc_final_cs.txt",
+        OUTPUT_DIR + "/qc_final_in.txt",
+        OUTPUT_DIR + "/qc/replicate_correlation.txt",
+        OUTPUT_DIR + "/tss.final.raw.txt",
+        OUTPUT_DIR + "/tss.final.cpm.txt",
+        OUTPUT_DIR + "/norm_factors.txt",
+    ]
+    + expand(OUTPUT_DIR + "/bw/{sample_cs}.rpm.{strand}.bw",
+             sample_cs=CS_IDS, strand=["pos", "neg"])
+    if CALLING
+    else []
+)
+
+
 rule all:
     input:
         expand(
@@ -296,7 +417,7 @@ rule all:
         ),
         expand(
             OUTPUT_DIR + "/tss/{sample}.tss.txt",
-            sample=list(sampletab["id"]),
+            sample=CALL_IDS,
         ),
         expand(
             OUTPUT_DIR + "/bedgraph/{sample}.raw.pos.bedGraph.gz",
@@ -308,23 +429,8 @@ rule all:
         ),
         OUTPUT_DIR + "/qc/stats_initial_cs.txt",
         OUTPUT_DIR + "/qc/stats_initial_in.txt",
-        OUTPUT_DIR + "/qc/qc_initial_cs.txt",
-        OUTPUT_DIR + "/qc/qc_initial_in.txt",
-        OUTPUT_DIR + "/qc_final_cs.txt",
-        OUTPUT_DIR + "/qc_final_in.txt",
-        OUTPUT_DIR + "/qc/replicate_correlation.txt",
-        OUTPUT_DIR + "/tss.final.raw.txt",
-        OUTPUT_DIR + "/tss.final.cpm.txt",
-        OUTPUT_DIR + "/norm_factors.txt",
         OUTPUT_DIR + "/run_info.txt",
-        expand(
-            OUTPUT_DIR + "/bw/{sample_cs}.rpm.pos.bw",
-            sample_cs=sampletab["id"][sampletab["sample_type"] == "csrna"],
-        ),
-        expand(
-            OUTPUT_DIR + "/bw/{sample_cs}.rpm.neg.bw",
-            sample_cs=sampletab["id"][sampletab["sample_type"] == "csrna"],
-        ),
+        FINAL_TARGETS,
 
 
 def get_input_r1(r):
@@ -633,11 +739,12 @@ rule make_tagdir:
 rule find_tss_initial:
     message:
         "Calling TSSs for {wildcards.sample}"
+    wildcard_constraints:
+        # Never for a skip_calling library, even when a target asks for one by name.
+        sample="|".join(CALL_IDS) if CALL_IDS else "(?!)",
     input:
         sample=OUTPUT_DIR + "/tagdir/{sample}",
-        match=lambda wildcards: OUTPUT_DIR
-        + "/tagdir/"
-        + get_matching_sample(wildcards.sample),
+        match=lambda wildcards: control_tagdir(wildcards.sample) or [],
         gtf=TSS_GTF if TSS_GTF else [],
     shadow:
         "minimal"
@@ -671,9 +778,16 @@ rule find_tss_initial:
         pseudo=config["program"]["homer"]["tss"]["pseudo_count"],
         deffold=config["program"]["homer"]["tss"]["default_log2_fold"],
         localfold=config["program"]["homer"]["tss"]["local_fold"],
+        # Without -i, HOMER still finds and thresholds clusters but applies no
+        # input-enrichment filter and reports csRNAinput and foldInput as na.
+        control=lambda wildcards: (
+            "-i " + control_tagdir(wildcards.sample)
+            if control_tagdir(wildcards.sample)
+            else ""
+        ),
     shell:
         """
-            {params.prog} {input.sample} -i {input.match} \
+            {params.prog} {input.sample} {params.control} \
                 -o {params.prefix} -genome {params.genome} \
                 -size {params.size} -ntagThreshold {params.ntags} \
                 -pseudoCount {params.pseudo} -defaultLog2Fold {params.deffold} \
@@ -814,7 +928,7 @@ rule merge_initial_tss:
         # already exist it merges whatever subset survived, silently, with no error and a
         # merged TSS set missing libraries. Every other rule here builds its file lists
         # with list() for this reason.
-        list(OUTPUT_DIR + "/bed/" + s + ".tss.bed" for s in sampletab["id"]),
+        list(OUTPUT_DIR + "/bed/" + s + ".tss.bed" for s in CALL_IDS),
     output:
         cs=OUTPUT_DIR + "/tss_merged/all_cs.tss_merged.bed",
         inp=OUTPUT_DIR + "/tss_merged/all_in.tss_merged.bed",
@@ -824,13 +938,14 @@ rule merge_initial_tss:
         mem_mb=2000,
     params:
         in_cs=" ".join(
-            OUTPUT_DIR + "/bed/" + s + ".tss.bed"
-            for s in sampletab["id"][sampletab["sample_type"] == "csrna"]
+            OUTPUT_DIR + "/bed/" + s + ".tss.bed" for s in CALL_CS_IDS
         ),
+        # /dev/null when the run has no inputs: a bare cat with no arguments would read
+        # the rule's stdin instead. The merged input set then comes out empty, which every
+        # consumer already handles, since input libraries often call nothing at all.
         in_in=" ".join(
-            OUTPUT_DIR + "/bed/" + s + ".tss.bed"
-            for s in sampletab["id"][sampletab["sample_type"] == "input"]
-        ),
+            OUTPUT_DIR + "/bed/" + s + ".tss.bed" for s in IN_IDS
+        ) or "/dev/null",
         valid_chroms=" ".join(VALID_CHROMS),
     shell:
         # The second sort is not redundant: "merge -s" emits merged records in the order it
@@ -882,6 +997,7 @@ rule quantify_initial_cs_tss:
         mem_mb=4000,
     params:
         genome=config["program"]["homer"]["genome"],
+        no_libraries=NO_LIBRARIES_TABLE,
     shell:
         # Sorted on the way out: annotatePeaks emits its rows in the order its threads
         # finish, so these tables came out shuffled between two runs on the same data,
@@ -893,10 +1009,14 @@ rule quantify_initial_cs_tss:
                 -strand + -fragLength 1 -raw -d {input.cs} \
                 > {output.cs}.homer 2> {log}
             bash {workflow.basedir}/scripts/sort_table.sh {output.cs}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output.cs}
-            annotatePeaks.pl {input.tss} {params.genome} \
-                -strand + -fragLength 1 -raw -d {input.inp} \
-                > {output.inp}.homer 2>> {log}
-            bash {workflow.basedir}/scripts/sort_table.sh {output.inp}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output.inp}
+            if [[ -n "{input.inp}" ]]; then
+                annotatePeaks.pl {input.tss} {params.genome} \
+                    -strand + -fragLength 1 -raw -d {input.inp} \
+                    > {output.inp}.homer 2>> {log}
+                bash {workflow.basedir}/scripts/sort_table.sh {output.inp}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output.inp}
+            else
+                printf '{params.no_libraries}\\n' > {output.inp}
+            fi
             rm -f {output.cs}.homer {output.inp}.homer
         """
 
@@ -927,6 +1047,7 @@ rule quantify_initial_in_tss:
         mem_mb=4000,
     params:
         genome=config["program"]["homer"]["genome"],
+        no_libraries=NO_LIBRARIES_TABLE,
     shell:
         # Sorted on the way out: annotatePeaks emits its rows in the order its threads
         # finish, so these tables came out shuffled between two runs on the same data,
@@ -938,10 +1059,14 @@ rule quantify_initial_in_tss:
                 -strand + -fragLength 1 -raw -d {input.cs} \
                 > {output.cs}.homer 2> {log}
             bash {workflow.basedir}/scripts/sort_table.sh {output.cs}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output.cs}
-            annotatePeaks.pl {input.tss} {params.genome} \
-                -strand + -fragLength 1 -raw -d {input.inp} \
-                > {output.inp}.homer 2>> {log}
-            bash {workflow.basedir}/scripts/sort_table.sh {output.inp}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output.inp}
+            if [[ -n "{input.inp}" ]]; then
+                annotatePeaks.pl {input.tss} {params.genome} \
+                    -strand + -fragLength 1 -raw -d {input.inp} \
+                    > {output.inp}.homer 2>> {log}
+                bash {workflow.basedir}/scripts/sort_table.sh {output.inp}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output.inp}
+            else
+                printf '{params.no_libraries}\\n' > {output.inp}
+            fi
             rm -f {output.cs}.homer {output.inp}.homer
         """
 
@@ -963,7 +1088,7 @@ rule qc_initial_tss:
         # Read where Status is decided rather than in gather_stats.sh, which runs off tag
         # directories and has no dependency on TSS calling.
         tss_stats=list(
-            (OUTPUT_DIR + "/tss/") + s + ".stats.txt" for s in sampletab["id"]
+            (OUTPUT_DIR + "/tss/") + s + ".stats.txt" for s in CALL_IDS
         ),
     output:
         qc_cs=OUTPUT_DIR + "/qc/qc_initial_cs.txt",
@@ -979,12 +1104,8 @@ rule qc_initial_tss:
         min_log2_fold=MIN_LOG2_FOLD,
         tss_dir=OUTPUT_DIR + "/tss",
         cs_ids=" ".join(list(sampletab["id"][sampletab["sample_type"] == "csrna"])),
-        paired_in_ids=" ".join(
-            [
-                get_matching_sample(cs)
-                for cs in sampletab["id"][sampletab["sample_type"] == "csrna"]
-            ]
-        ),
+        paired_in_ids=paired_in_ids(),
+        input_controls=" ".join(sampletab.loc[CS_IDS, "input_control"]),
     script:
         "scripts/qc_initial_tss.R"
 
@@ -993,10 +1114,7 @@ rule collect_consensus_tss:
     message:
         "Building consensus TSS set"
     input:
-        tss_cs=list(
-            (OUTPUT_DIR + "/bed/") + s + ".tss.bed"
-            for s in sampletab["id"][sampletab["sample_type"] == "csrna"]
-        ),
+        tss_cs=list((OUTPUT_DIR + "/bed/") + s + ".tss.bed" for s in CALL_CS_IDS),
         tss_in=OUTPUT_DIR + "/tss_merged/all_in.tss_merged.bed",
         qc_cs=OUTPUT_DIR + "/qc/qc_initial_cs.txt",
     output:
@@ -1007,10 +1125,12 @@ rule collect_consensus_tss:
         mem_mb=2000,
     params:
         min_reps=config["filtering"]["tss_min_reps"],
-        ids=" ".join(list(sampletab["id"])),
-        sample_names=" ".join(list(sampletab["sample_name"])),
-        sample_types=" ".join(list(sampletab["sample_type"])),
-        replicates=" ".join(list(sampletab["replicate"].astype(str))),
+        # Only libraries that were called: a skip_calling library has no BED to read and
+        # must not count towards tss_min_reps.
+        ids=" ".join(list(CALL_TAB["id"])),
+        sample_names=" ".join(list(CALL_TAB["sample_name"])),
+        sample_types=" ".join(list(CALL_TAB["sample_type"])),
+        replicates=" ".join(list(CALL_TAB["replicate"].astype(str))),
         bed_dir=OUTPUT_DIR + "/bed",
         bg_dir=OUTPUT_DIR + "/bedgraph",
         chrom_sizes=config["chrom_sizes"],
@@ -1130,12 +1250,10 @@ rule normalize_tss_quantification:
         top_sizes_n=config["filtering"].get("tss_top_sizes_n", 2),
         max_top_sizes_fraction=config["filtering"].get("tss_max_top_sizes_fraction", 1),
         cs_ids=" ".join(list(sampletab["id"][sampletab["sample_type"] == "csrna"])),
-        paired_in_ids=" ".join(
-            [
-                get_matching_sample(cs)
-                for cs in sampletab["id"][sampletab["sample_type"] == "csrna"]
-            ]
-        ),
+        paired_in_ids=paired_in_ids(),
+        # skip_calling libraries are normalised but take no part in the filters or in
+        # fitting the called libraries' TMM factors.
+        called_ids=" ".join(CALL_CS_IDS),
     script:
         "scripts/normalize_tss_quantification.R"
 
@@ -1213,14 +1331,20 @@ rule quantify_final_in_tss:
         mem_mb=4000,
     params:
         genome=config["program"]["homer"]["genome"],
+        no_libraries=NO_LIBRARIES_TABLE,
     shell:
         # Sorted like every other annotatePeaks table here, which also puts it in the
         # same order as tss.final.raw.txt and tss.final.bed.
         """
-            annotatePeaks.pl {input.tss} {params.genome} \
-                -strand + -fragLength 1 -raw -d {input.td} \
-                > {output}.homer 2> {log}
-            bash {workflow.basedir}/scripts/sort_table.sh {output}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output}
+            if [[ -n "{input.td}" ]]; then
+                annotatePeaks.pl {input.tss} {params.genome} \
+                    -strand + -fragLength 1 -raw -d {input.td} \
+                    > {output}.homer 2> {log}
+                bash {workflow.basedir}/scripts/sort_table.sh {output}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output}
+            else
+                printf '{params.no_libraries}\\n' > {output}
+                : > {log}
+            fi
             rm -f {output}.homer
         """
 
@@ -1229,13 +1353,16 @@ rule run_info:
     message:
         "Recording run provenance"
     input:
-        # Depends on the last outputs so the manifest reflects a finished run.
-        OUTPUT_DIR + "/tss.final.cpm.txt",
-        OUTPUT_DIR + "/qc_final_cs.txt",
-        OUTPUT_DIR + "/qc_final_in.txt",
-        expand(OUTPUT_DIR + "/bw/{sample}.rpm.{strand}.bw",
-               sample=list(sampletab["id"][sampletab["sample_type"] == "csrna"]),
-               strand=["pos", "neg"]),
+        # Depends on the last outputs so the manifest reflects a finished run; for a
+        # signal-only run those are the read-flow tables.
+        (
+            FINAL_TARGETS
+            if CALLING
+            else [
+                OUTPUT_DIR + "/qc/stats_initial_cs.txt",
+                OUTPUT_DIR + "/qc/stats_initial_in.txt",
+            ]
+        ),
         provenance=workflow.basedir + "/scripts/provenance.py",
     output:
         OUTPUT_DIR + "/run_info.txt",
@@ -1318,7 +1445,7 @@ rule qc_final_tss:
         stats_cs=OUTPUT_DIR + "/qc/stats_initial_cs.txt",
         stats_in=OUTPUT_DIR + "/qc/stats_initial_in.txt",
         tss_stats=list(
-            (OUTPUT_DIR + "/tss/") + s + ".stats.txt" for s in sampletab["id"]
+            (OUTPUT_DIR + "/tss/") + s + ".stats.txt" for s in CALL_IDS
         ),
         repl_cor_initial=INTERMEDIATE_DIR + "/qc/replicate_correlation_initial.txt",
         five_prime=list(
@@ -1337,12 +1464,8 @@ rule qc_final_tss:
         mem_mb=2000,
     params:
         cs_ids=" ".join(list(sampletab["id"][sampletab["sample_type"] == "csrna"])),
-        paired_in_ids=" ".join(
-            [
-                get_matching_sample(cs)
-                for cs in sampletab["id"][sampletab["sample_type"] == "csrna"]
-            ]
-        ),
+        paired_in_ids=paired_in_ids(),
+        input_controls=" ".join(sampletab.loc[CS_IDS, "input_control"]),
         mirnas=config.get("qc", {}).get("mirnas") or "",
         trnas=config.get("qc", {}).get("trnas") or "",
         snrnas=config.get("qc", {}).get("snrnas") or "",

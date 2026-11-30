@@ -9,7 +9,7 @@ defaults and the QC gates.
 ## `sample_table`
 
 A TSV with at least three columns, `sample_name`, `sample_type` and `read_r1`. The
-optional columns are `replicate`, `read_r2` and `input_name`.
+optional columns are `replicate`, `read_r2`, `input_name` and `input_control`.
 
 - `sample_name`: base name for the library. Matched csRNA and input libraries share it
   by default, and so do replicates of the same condition. The pipeline groups libraries
@@ -24,12 +24,42 @@ optional columns are `replicate`, `read_r2` and `input_name`.
 - `input_name`: on csRNA rows only, the `sample_name` of the input library to pair with.
   Use it when several csRNA conditions share one input library; blank means the row
   pairs with its own `sample_name`.
+- `input_control`: on csRNA rows only, how the library relates to an input. Blank or
+  `matched` (the default) requires exactly one paired input, and a csRNA row without one
+  stops the run. The other two values are for libraries that never had an input, such as
+  deposited data from other capped small RNA protocols, and have to be set on purpose.
+  - `none` calls TSSs without an input. HOMER still finds and thresholds clusters, but
+    applies no input-enrichment filter, so the calls keep small-RNA clusters a matched
+    input would have removed. The library contributes to the consensus like any other
+    (a warning lists such libraries at startup). Its input-derived QC columns
+    (`InputCappedPct`, `csEnrichment`, `sDepletion`, `PhosEfficiency`, `miRNADepletion`)
+    and `Log2FoldThreshold` read `NA`, the `qc / min_log2_fold` gate is skipped for it
+    rather than failed, and `filtering / tss_min_cs_in_ratio` leaves it out, so
+    `tss_min_ratio_samples` counts paired libraries only. A run with no paired library
+    at all stops if that ratio filter is on.
+  - `skip_calling` maps the library and builds its tag directory, raw bedGraphs and
+    read-flow statistics, but calls no TSSs and keeps it out of the consensus. It is
+    still quantified on the consensus set and gets counts, CPMs, a normalisation factor
+    and bigWigs, without influencing the called libraries in any way: it takes no vote
+    in the CPM or size-composition filters, the called libraries' TMMwsp factors are
+    fitted without it (its own factor is fitted against the same reference and put on
+    the same scale), and it is correlated only with other `skip_calling` libraries of
+    its `sample_name`. Every output for the called libraries is therefore identical to
+    a run without it. When every csRNA library is `skip_calling` the run is signal-only
+    and stops after the tag directories, bedGraphs and `qc/stats_initial_*.txt`.
+
+  A `none` or `skip_calling` row that would also match an input row (by `input_name` or
+  `sample_name`, and `replicate`) is rejected, since whether that input was meant to be
+  used would be ambiguous. A run made up entirely of unpaired libraries works too: the
+  input-side tables are then written empty and the bigWig small-RNA mask has nothing to
+  remove.
 
 ```
-sample_name	sample_type	read_r1	read_r2	input_name
-sample1	csrna	sample1_1.csrna.r1.fq.gz,sample1_2.csrna.r1.fq.gz		
-sample1	input	sample1.input.r1.fq.gz	sample1.input.r2.fq.gz	
-sample2	csrna	sample2.csrna.r1.fq.gz		sample1
+sample_name	sample_type	read_r1	read_r2	input_name	input_control
+sample1	csrna	sample1_1.csrna.r1.fq.gz,sample1_2.csrna.r1.fq.gz			
+sample1	input	sample1.input.r1.fq.gz	sample1.input.r2.fq.gz		
+sample2	csrna	sample2.csrna.r1.fq.gz		sample1	
+sample3	csrna	sample3.csrna.r1.fq.gz			none
 ```
 
 ## `chrom_sizes`

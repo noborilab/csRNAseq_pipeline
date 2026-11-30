@@ -18,6 +18,15 @@ properties:
   input_name:
     type: string
     default: ""
+  input_control:
+    description: >
+      csRNA rows only. "matched" pairs the library with exactly one input; "none" calls
+      TSSs without an input; "skip_calling" processes the library without calling TSSs.
+    enum:
+      - "matched"
+      - "none"
+      - "skip_calling"
+    default: "matched"
 required:
   - sample_name
   - sample_type
