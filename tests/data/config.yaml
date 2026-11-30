@@ -12,7 +12,6 @@ program:
   genome_index: "PLACEHOLDER_SET_BY_RUNNER"
   bfqutils:
     sequencing_adapter: "AGATCGGAAGAGCACACGTCTGAACTCCAGTCA"
-    use_pigz: False
   alignment_threads: 1
   alignment_program: "bwa-aln"
   keep_trimmed_fastq: False

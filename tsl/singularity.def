@@ -31,7 +31,7 @@ From: almalinux:9.4
     dnf -y install openssl-devel ncurses-devel libdeflate-devel
     dnf -y install libxml2-devel
     dnf -y install git
-    dnf -y install pigz gawk
+    dnf -y install gawk
     dnf -y install python3.11
 
     mkdir -p /opt/software

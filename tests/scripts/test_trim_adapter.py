@@ -62,7 +62,6 @@ class TrimmingAdapters(unittest.TestCase):
         program["genome_index"] = str(self.root / "index/genome")
         program["homer"]["genome"] = str(REPO / "tests/data/genome.fa")
         program["keep_trimmed_fastq"] = True
-        program["bfqutils"]["use_pigz"] = False
         self.config["filtering"]["max_read_length"] = 120
         for key in ("mirnas", "trnas", "snrnas"):
             self.config["qc"][key] = ""

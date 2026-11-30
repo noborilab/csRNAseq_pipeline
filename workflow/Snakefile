@@ -96,21 +96,16 @@ chromsizes[0] = chromsizes[0].astype(str)
 VALID_CHROMS = chromsizes[0].tolist()
 
 MIN_ALN_THREADS = max(2, config["program"]["alignment_threads"])
+# Two bfqutils processes, trimming and stats, the second of which also compresses the
+# trimmed reads, in process, with libdeflate.
 MIN_TRIM_THREADS = 2
-PIGZ_THREADS = 0
-if config["program"]["bfqutils"]["use_pigz"]:
-    PIGZ_THREADS = config["program"]["bfqutils"]["pigz_threads"]
-    if PIGZ_THREADS < 0:
-        PIGZ_THREADS = 0
-    if PIGZ_THREADS + MIN_TRIM_THREADS > workflow.cores:
-        PIGZ_THREADS = workflow.cores - MIN_TRIM_THREADS
-    MIN_TRIM_THREADS += PIGZ_THREADS
-    # When using gzip or pigz -p 1, bfqutils is bottlenecked by the read
-    # zipping and will not use more than 100% of a thread between both
-    # trimming and stats calculations. Therefore pigz/gzip
-    # can be given an additional thread beyond MIN_TRIM_THREADS.
-    if PIGZ_THREADS == 0:
-        PIGZ_THREADS = 1
+_retired = [k for k in ("use_pigz", "pigz_threads") if k in config["program"]["bfqutils"]]
+if _retired:
+    sys.stderr.write(
+        f"WARNING: program/bfqutils/{' and '.join(_retired)} no longer do anything: "
+        "bfqutils compresses the trimmed reads itself. See "
+        "program/bfqutils/compression_level.\n"
+    )
 
 try:
     PIPELINE_VERSION = (Path(workflow.basedir).parent / "VERSION").read_text().strip()
@@ -503,11 +498,7 @@ rule trim:
             if sampletab.loc[wildcards.sample, "read_r2"]
             else "-a " + shlex.quote(config["program"]["bfqutils"]["sequencing_adapter"])
         ),
-        zip_cmd=(
-            f"pigz -p {PIGZ_THREADS}"
-            if config["program"]["bfqutils"]["use_pigz"]
-            else "gzip"
-        ),
+        level=config["program"]["bfqutils"].get("compression_level", 6),
         trim_cmd=lambda wildcards: (
             "merge" if sampletab.loc[wildcards.sample, "read_r2"] else "trimse"
         ),
@@ -529,8 +520,7 @@ rule trim:
                 2> {log.trimming} \
             | {params.bfqutils:q} stats -O -N -l {log.lengths} -g {log.gc} \
                 -q {log.qual} -Q {log.ppqual} -b {log.ppbase} -k {log.kmer} \
-                -o {log.summary} - \
-            | {params.zip_cmd} > {output}
+                -o {log.summary} -Z {params.level} - > {output}
         """
 
 

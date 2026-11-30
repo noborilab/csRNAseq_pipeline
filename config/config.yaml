@@ -12,8 +12,8 @@ program:
   bfqutils:
     # Sequencing adapter for trimming single-end reads
     sequencing_adapter: "AGATCGGAAGAGCACACGTCTGAACTCCAGTCA"
-    use_pigz: True
-    pigz_threads: 4
+    # gzip level (0-12) for the trimmed reads, compressed by bfqutils itself
+    compression_level: 6
   # Number of threads for alignment per sample (will not surpass --cores)
   alignment_threads: 4
   # Alignment program: [bwa-aln, bwa-mem, STAR, bowtie2]

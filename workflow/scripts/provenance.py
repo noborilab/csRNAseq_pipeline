@@ -69,7 +69,7 @@ def reference_paths(config):
 
 
 def collect(config, repo):
-    tools = ("bwa", "STAR", "bowtie2", "hisat2", "samtools", "pigz",
+    tools = ("bwa", "STAR", "bowtie2", "hisat2", "samtools",
              "bfqutils", "bam2td", config["program"]["homer"]["tss"].get("program", "findcsRNATSS.pl"),
              "findPeaks", "annotatePeaks.pl")
     # The vendored tools run from the pipeline's own build unless the config points

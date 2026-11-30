@@ -42,19 +42,17 @@ properties:
             description: >
               3′ adapter sequence to trim from reads. Default is the
               standard Illumina TruSeq adapter.
-          use_pigz:
-            type: boolean
-            default: False
-            description: >
-              Use pigz (parallel gzip) instead of gzip for compressing
-              trimmed FASTQ. Speeds up the trim step on multi-core machines.
-          pigz_threads:
+          compression_level:
             type: integer
-            default: 4
+            minimum: 0
+            maximum: 12
+            default: 6
             description: >
-              Number of pigz compression threads. Only used when use_pigz
-              is true. Capped automatically to leave at least two threads
-              for bfqutils itself.
+              gzip level for the trimmed FASTQ, which bfqutils compresses itself
+              with libdeflate. 6 gives the size gzip's default gave; 1 is about
+              twice as fast for files about a fifth larger, which suits the
+              trimmed reads when keep_trimmed_fastq is off and they are deleted
+              after alignment anyway.
           executable:
             type: string
             default: ""

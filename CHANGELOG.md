@@ -63,6 +63,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     input.
 
 ### Removed
+- pigz is no longer a dependency. bfqutils v1.5.0 compresses the trimmed reads itself
+  with libdeflate, at the size gzip's default level gave in about 40% of the time on
+  one thread (1.2 s against 3.0 s per million reads; pigz on four threads took 0.8 s),
+  with identical reads after decompression. `program/bfqutils/use_pigz` and
+  `pigz_threads` are retired, with a warning when set, and
+  `program/bfqutils/compression_level` (default 6) sets the level; 1 is about twice as
+  fast again for files about a fifth larger. The trim step now always takes two threads.
 - bedtools is no longer a dependency. Its only use, the strand-aware merge in
   `merge_initial_tss`, is now `workflow/scripts/merge_tss.sh` (sort and awk), which
   merges overlapping and book-ended intervals exactly as `bedtools merge -s` did. It is
