@@ -25,11 +25,18 @@ http://homer.ucsd.edu/homer/introduction/install.html, deleting the HOMER line f
 yaml first if you still want to use the environment files.
 
 [bfqutils](https://github.com/noborilab/bfqutils) and
-[bam2td](https://github.com/noborilab/bam2td) need no installing. Both are vendored in
-`workflow/tools` at a tagged release (recorded in each `VENDORED` file) and compiled on
-the first run against the libraries in the conda environment, which also supplies the
-compiler. To use binaries of your own instead, set `program / bfqutils / executable` and
-`program / bam2td / executable`.
+[bam2td](https://github.com/noborilab/bam2td) can be installed either way:
+
+- **By the workflow (the default).** Both are vendored in `workflow/tools` at a tagged
+  release (recorded in each `VENDORED` file) and compiled on the first run against the
+  libraries in the conda environment, which also supplies the compiler. There is nothing
+  to do; the build log is `results/qc/build_<tool>.log`.
+- **Manually.** Build them from their repositories as their READMEs describe, then point
+  `program / bfqutils / executable` and `program / bam2td / executable` at the binaries
+  (a bare `bfqutils` works when it is on your PATH). The workflow then uses those and
+  builds nothing, which suits a cluster whose compute nodes have no compiler. Use the
+  releases recorded in `workflow/tools/*/VENDORED`, since those are the versions the
+  pipeline is tested against.
 
 Installing a HOMER genome with `perl configureHomer.pl -install tair10` is optional, and
 convenient when one exists for your organism, since those genomes come with their own
