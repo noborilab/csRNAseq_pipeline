@@ -27,11 +27,18 @@ class StatsIOTests(unittest.TestCase):
             output = root / "stats.txt"
             env = dict(os.environ, OUT_PREFIX=str(root), BG_PREFIX=str(root),
                        LOG_PREFIX=str(root), OUT=str(output), ORGANELLE_CHROMS="chrC chrM")
-            for content, expected in [("1\t0.25\n", "NA"), ("0\t\n", "NA"),
-                                      ("0\t\t0.5\n", "NA"),
-                                      ("0\t0\n", "0"), ("0\t0.25\n", "0.25")]:
+            five = tagdir / "fivePrimeBase.txt"
+            header = "Base\tFraction\tTags\n"
+            for content, expected in [(None, "NA"), (header + "C\t0.25\t1\n", "NA"),
+                                      (header + "A\t\t0\n", "NA"),
+                                      (header + "A\tNA\t0\n", "NA"),
+                                      (header + "A\t0.000000\t0\n", "0.000000"),
+                                      (header + "A\t0.250000\t1\n", "0.250000")]:
                 with self.subTest(content=content):
-                    (tagdir / "tagFreq.txt").write_text(content)
+                    if content is None:
+                        five.unlink(missing_ok=True)
+                    else:
+                        five.write_text(content)
                     subprocess.run(["bash", str(ROOT / "workflow/scripts/gather_stats.sh"),
                                     "sample"], env=env, check=True)
                     with output.open() as handle:

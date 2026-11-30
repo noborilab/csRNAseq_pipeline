@@ -30,7 +30,7 @@ class TagdirFilterTests(unittest.TestCase):
             subprocess.run(["samtools", "view", "-b", "-o", str(bam), str(sam)], check=True)
             subprocess.run(["samtools", "index", str(bam)], check=True)
             original = bam.read_bytes()
-            # Every branch runs the real production script, bam2td and HOMER.
+            # Every branch runs the real production script and bam2td.
             for index, excluded in enumerate((["Mt", "Pt"], [], ["absent"],
                                                ["chr[odd]"], chroms)):
                 with self.subTest(excluded=excluded):
@@ -67,7 +67,22 @@ class TagdirFilterTests(unittest.TestCase):
                     (run / "sample.trimming.txt").write_text("Processed 24 reads\nOutput 24 reads\n")
                     (run / "sample.aln.raw.txt").write_text(
                         "PrimaryMapped\t24\nBelowMapq\t0\nFailedOtherFilters\t0\n")
-                    (tagdir / "tagFreq.txt").touch()
+                    # make_tagdir.py writes the two summaries gather_stats reads in
+                    # place of makeTagDirectory -update: the length histogram, with
+                    # every tag counted, and the 5' base shares, which sum to one. With
+                    # every chromosome excluded there are no tags, so no shares at all.
+                    lengths = (tagdir / "tagLengthDistribution.txt").read_text().splitlines()
+                    self.assertTrue(lengths[0].startswith("Tag Length (Average tag length = "))
+                    five = [r.split("\t") for r in
+                            (tagdir / "fivePrimeBase.txt").read_text().splitlines()[1:]]
+                    self.assertEqual([r[0] for r in five], list("ACGT"))
+                    self.assertEqual(sum(float(r[2]) for r in five), tag_total)
+                    if tag_total:
+                        self.assertAlmostEqual(
+                            sum(float(r.split("\t")[1]) for r in lengths[1:]), 1.0, 5)
+                        self.assertAlmostEqual(sum(float(r[1]) for r in five), 1.0, 5)
+                    else:
+                        self.assertEqual([r[1] for r in five], ["NA"] * 4)
                     for strand in ["pos", "neg"]:
                         with gzip.open(run / f"sample.raw.{strand}.bedGraph.gz", "wt") as handle:
                             for chrom in sorted(observed):

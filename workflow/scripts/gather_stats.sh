@@ -92,9 +92,15 @@ for i in "$@"; do
     printf "\t" >> "$OUT"
     organelle_total=$(awk -F'\t' '$1 == "OrganelleReads" {print $2}' "$tag_counts")
     printf "%s\t" "$organelle_total" >> "$OUT"
-    # Missing position-zero frequencies are unknown, not measured zeros.
-    awk -F'\t' '$1 == 0 && NF >= 2 && $2 != "" {print $2; found = 1; exit}
-        END {if (!found) print "NA"}' "$OUT_PREFIX/$i/tagFreq.txt" | tr -d '\n' >> "$OUT"
+    # Share of tags whose 5' base is A, written by make_tagdir.py. A missing file or
+    # value is unknown, not a measured zero.
+    five="$OUT_PREFIX/$i/fivePrimeBase.txt"
+    if [[ -f "$five" ]]; then
+        awk -F'\t' '$1 == "A" && $2 != "" {print $2; found = 1; exit}
+            END {if (!found) print "NA"}' "$five" | tr -d '\n' >> "$OUT"
+    else
+        printf "NA" >> "$OUT"
+    fi
     printf "\t" >> "$OUT"
     # Sum raw read counts on each strand from the bedGraphs. tags_to_bedgraph.sh writes
     # positive values on both strands, so no sign handling is needed here; the negative

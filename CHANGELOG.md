@@ -25,9 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Snakemake's default code rerun trigger will redo TSS calling and every step after it
   in an existing results directory, although HOMER receives the same command for paired
   libraries. Pass `--rerun-triggers mtime` to process only new or changed samples.
-- HOMER's quantification, raw bedGraph and TSS BED conversion steps are replaced by
-  streaming scripts that hold only the regions in memory, not the tag directory, the
-  genome or its annotation:
+- Every HOMER step other than TSS calling is replaced by a streaming script that holds
+  only the regions in memory, not the tag directory, the genome or its annotation:
   - Quantification (`annotatePeaks.pl -raw`, seven calls) is `scripts/count_tags.sh`,
     which counts one tag directory per thread. Counts match annotatePeaks exactly on
     the Arabidopsis test panel, at 4-17 MB of memory instead of about 390 MB. The
@@ -38,6 +37,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     one pass for both strands at constant memory. The decompressed files are identical
     to makeUCSCfile's, and the gzip files are now byte-identical between runs.
   - `pos2bed.pl` is `scripts/pos2bed.awk`, with identical output.
+  - `makeTagDirectory -update -checkGC` is gone. `scripts/make_tagdir.py` writes the two
+    summaries the pipeline reads: `tagLengthDistribution.txt`, identical to HOMER's,
+    and `fivePrimeBase.txt`, the base at each tag's 5' end, which replaces `tagFreq.txt`
+    as the source of `Freq1A`. It reads only the bases the tags sit on through the
+    FASTA index instead of loading the genome, and counts every tag where HOMER skipped
+    those within a fragment length of a chromosome end, so `Freq1A` can move in the
+    fourth decimal place (by at most 6e-4 on the test panel, more on the 80 kb test
+    genome). TSS calls do not depend on the files `-update` wrote: calls from tag
+    directories built with and without it agree in every column except HOMER's
+    nearest-transcript annotation, which differs as much between two runs on the same
+    input.
+
 ### Removed
 - bedtools is no longer a dependency. Its only use, the strand-aware merge in
   `merge_initial_tss`, is now `workflow/scripts/merge_tss.sh` (sort and awk), which
