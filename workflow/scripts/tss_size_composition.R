@@ -1,4 +1,19 @@
-suppressWarnings(suppressMessages(suppressPackageStartupMessages(library(rtracklayer))))
+# Read with base R rather than rtracklayer, which on its own took most of this job's
+# memory (about 800 MB) to parse one BED file. Start becomes 1-based, as import() gave it.
+read_bed <- function(path) {
+    lines <- readLines(path, warn = FALSE)
+    lines <- lines[nzchar(lines) & !grepl("^(#|track|browser)", lines)]
+    if (!length(lines)) {
+        return(data.frame(chr = character(), start = integer(), end = integer(),
+                          name = character(), strand = character()))
+    }
+    b <- read.table(text = lines, sep = "\t", quote = "", comment.char = "",
+                    colClasses = "character")
+    data.frame(chr = b[[1]], start = as.integer(b[[2]]) + 1L, end = as.integer(b[[3]]),
+               name = if (ncol(b) >= 4) b[[4]] else rep(NA_character_, nrow(b)),
+               strand = if (ncol(b) >= 6) b[[6]] else rep("*", nrow(b)),
+               stringsAsFactors = FALSE)
+}
 
 # Read-size composition of every consensus TSS cluster, for ONE csRNA library.
 # merge_size_composition.R joins the per-library files into tss.consensus.sizes.txt.
@@ -48,8 +63,8 @@ max_top_frac <- suppressWarnings(as.numeric(snakemake@params[["max_top_sizes_fra
 if (is.na(max_top_frac)) max_top_frac <- 1
 want_top <- max_top_frac < 1
 
-tss <- import(snakemake@input[["bed"]])
-tss_names <- mcols(tss)[["name"]]
+tss <- read_bed(snakemake@input[["bed"]])
+tss_names <- tss$name
 n_tss <- length(tss_names)
 
 # Both filters off: write the cluster list only and leave the tag directory alone, since
@@ -66,102 +81,41 @@ if (length(srna_sizes)) {
 }
 if (want_top) cat("Precomputing the top 1..", top_max, " read-length shares\n", sep = "")
 
-tss_chr <- as.character(seqnames(tss))
-tss_str <- as.character(strand(tss))
-chroms  <- unique(tss_chr)
-strands <- c("+", "-")
-
-# Per chromosome and strand: cluster bounds in ascending start order, with the row each
-# cluster occupies in the output vectors.
-idx <- list()
-for (ch in chroms) {
-    for (st in strands) {
-        i <- which(tss_chr == ch & tss_str == st)
-        if (!length(i)) next
-        i <- i[order(start(tss)[i])]
-        idx[[paste0(ch, "\t", st)]] <- list(
-            row = i, start = start(tss)[i], end = end(tss)[i])
-    }
-}
-
-# Accumulate weights w into vec at the (1-based) positions given by row.
-accumulate <- function(vec, row, w) {
-    agg <- rowsum(w, row)
-    at <- as.numeric(rownames(agg))
-    vec[at] <- vec[at] + agg[, 1L]
-    vec
-}
+# size_composition.awk streams the tag files and returns one line of sums per cluster,
+# holding only the current cluster's length histogram, where reading each chromosome's
+# tags into memory here made memory follow the largest chromosome.
+regions <- tempfile(fileext = ".tsv")
+sums <- tempfile(fileext = ".tsv")
+ord <- order(tss$chr, tss$strand, tss$start)
+write.table(data.frame(ord, tss$chr[ord], ifelse(tss$strand[ord] == "-", 1L, 0L),
+                       tss$start[ord] - 1L, tss$end[ord]),
+            regions, sep = "\t", quote = FALSE, row.names = FALSE, col.names = FALSE)
+files <- list.files(tagdir, pattern = "\\.tags\\.tsv$", full.names = TRUE)
+files <- files[file.size(files) > 0]
+status <- system2("awk", c("-f", shQuote(file.path(snakemake@scriptdir, "size_composition.awk")),
+                           "-v", shQuote(paste0("regions=", regions)),
+                           "-v", shQuote(paste0("srna=", paste(srna_sizes, collapse = " "))),
+                           "-v", shQuote(paste0("top_max=", if (want_top) top_max else 0L)),
+                           shQuote(files)),
+                  stdout = sums, stdin = "/dev/null")
+if (status != 0) stop("size_composition.awk failed on ", tagdir)
 
 reads <- numeric(n_tss)
 srna  <- numeric(n_tss)
-len_keys <- vector("list", length(chroms) * length(strands))
-len_vals <- len_keys
-nchunk <- 0L
-
-for (ch in chroms) {
-    f <- file.path(tagdir, paste0(ch, ".tags.tsv"))
-    if (!file.exists(f)) next
-    first <- readLines(f, n = 1L)                    # a chromosome with no reads can
-    if (!length(first) || !nzchar(first)) next       # leave an empty tag file
-    ncol_f <- length(strsplit(first, "\t", fixed = TRUE)[[1]])
-    if (ncol_f != length(TAG_COLS)) {
-        stop("unexpected tag file layout in ", f, ": ", ncol_f, " columns, expected ",
-             length(TAG_COLS), " (name, chr, pos, strand, count, len)")
-    }
-    tags <- suppressWarnings(readr::read_tsv(f, col_names = TAG_COLS,
-        col_types = TAG_TYPES, progress = FALSE))
-    is_srna <- tags$len %in% srna_sizes
-    for (st in seq_along(strands)) {
-        k <- idx[[paste0(ch, "\t", strands[st])]]
-        if (is.null(k)) next
-        sel <- which(tags$strand == (st - 1L))       # HOMER strand is 0 (+) / 1 (-)
-        if (!length(sel)) next
-        j <- findInterval(tags$pos[sel], k$start)
-        hit <- j > 0L
-        hit[hit] <- tags$pos[sel][hit] <= k$end[j[hit]]
-        if (!any(hit)) next
-        row <- k$row[j[hit]]
-        sel <- sel[hit]
-        reads <- accumulate(reads, row, tags$count[sel])
-        si <- is_srna[sel]
-        if (any(si)) srna <- accumulate(srna, row[si], tags$count[sel][si])
-        if (want_top) {
-            # Collapse to per-(cluster, length) totals now, so what is carried to the end
-            # stays small. The key is built in double arithmetic because cluster count
-            # times read length overflows the integer range on a large genome with long
-            # reads, where integer multiplication would silently give NA.
-            agg <- rowsum(tags$count[sel],
-                row + (as.numeric(tags$len[sel]) - 1) * n_tss)
-            nchunk <- nchunk + 1L
-            len_keys[[nchunk]] <- as.numeric(rownames(agg))
-            len_vals[[nchunk]] <- agg[, 1L]
-        }
-    }
+tops  <- matrix(0, nrow = n_tss, ncol = top_max,
+                dimnames = list(NULL, paste0("top", seq_len(top_max))))
+if (file.size(sums) > 0) {
+    s <- as.matrix(read.table(sums, sep = "\t", colClasses = "numeric"))
+    reads[s[, 1]] <- s[, 2]
+    srna[s[, 1]]  <- s[, 3]
+    if (want_top) tops[s[, 1], ] <- s[, 3 + seq_len(top_max), drop = FALSE]
 }
+unlink(c(regions, sums))
 
 out <- data.frame(TSS = tss_names, reads = reads, stringsAsFactors = FALSE)
 if (length(srna_sizes)) out[["srna"]] <- srna
 
-if (want_top) {
-    tops <- matrix(0, nrow = n_tss, ncol = top_max,
-        dimnames = list(NULL, paste0("top", seq_len(top_max))))
-    if (nchunk) {
-        agg <- rowsum(unlist(len_vals[seq_len(nchunk)]),
-                      unlist(len_keys[seq_len(nchunk)]))
-        k <- as.numeric(rownames(agg)); v <- agg[, 1L]
-        row <- ((k - 1) %% n_tss) + 1
-        o <- order(row, -v)
-        row <- row[o]; v <- v[o]
-        # Rank of each length within its cluster, then a cumulative sum per rank cut-off.
-        rank_in_row <- sequence(rle(row)$lengths)
-        for (n in seq_len(top_max)) {
-            keep <- rank_in_row <= n
-            a <- rowsum(v[keep], row[keep])
-            tops[as.numeric(rownames(a)), n] <- a[, 1L]
-        }
-    }
-    out <- cbind(out, as.data.frame(tops))
-}
+if (want_top) out <- cbind(out, as.data.frame(tops))
 
 readr::write_tsv(out, snakemake@output[[1]])
 cat("  ", basename(tagdir), ": ", format(sum(reads), big.mark = ","),

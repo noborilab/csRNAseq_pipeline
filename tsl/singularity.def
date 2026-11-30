@@ -83,7 +83,6 @@ From: almalinux:9.4
     ln -s /opt/R/4.4.2/bin/Rscript /usr/local/bin/Rscript
 
     R -e "install.packages('readr', repos='http://cran.us.r-project.org')"
-    R -e "install.packages('data.table', repos='http://cran.us.r-project.org')"
     R -e "install.packages('BiocManager', repos='http://cran.us.r-project.org')"
     R -e "BiocManager::install('rtracklayer', version='3.20', ask=FALSE)"
     R -e "BiocManager::install('edgeR', version='3.20', ask=FALSE)"

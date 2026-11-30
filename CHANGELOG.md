@@ -38,6 +38,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Snakemake's default code rerun trigger will redo TSS calling and every step after it
   in an existing results directory, although HOMER receives the same command for paired
   libraries. Pass `--rerun-triggers mtime` to process only new or changed samples.
+- `tss_size_composition_library` and `qc_complexity` stream the tag files through
+  `scripts/size_composition.awk` and `scripts/complexity.awk` instead of loading the
+  library, or a whole chromosome of it, into R, and neither they nor
+  `merge_size_composition.R` load rtracklayer any more, which alone took about 800 MB to
+  read one BED file. On the eight Arabidopsis test libraries the outputs are identical
+  and peak memory falls from 0.9-1.2 GB to 130-155 MB per job, mostly faster too. Their
+  memory reservations drop from 4-6 GB to 500 MB, so more of them run at once under a
+  memory cap. data.table is no longer used.
 - Every HOMER step other than TSS calling is replaced by a streaming script that holds
   only the regions in memory, not the tag directory, the genome or its annotation:
   - Quantification (`annotatePeaks.pl -raw`, seven calls) is `scripts/count_tags.sh`,

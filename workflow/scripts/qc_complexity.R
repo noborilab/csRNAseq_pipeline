@@ -38,11 +38,22 @@
 # for background-heavy libraries, and Saturation runs at rho = 0.77 against csFRiP
 # among passing libraries, so it partly restates purity. Read them beside csFRiP.
 
-suppressWarnings(suppressMessages(suppressPackageStartupMessages({
-    library(data.table)
-    library(rtracklayer)
-    library(GenomicRanges)
-})))
+# Read with base R rather than rtracklayer, which on its own took most of this job's
+# memory (about 800 MB) to parse one BED file. Start becomes 1-based, as import() gave it.
+read_bed <- function(path) {
+    lines <- readLines(path, warn = FALSE)
+    lines <- lines[nzchar(lines) & !grepl("^(#|track|browser)", lines)]
+    if (!length(lines)) {
+        return(data.frame(chr = character(), start = integer(), end = integer(),
+                          name = character(), strand = character()))
+    }
+    b <- read.table(text = lines, sep = "\t", quote = "", comment.char = "",
+                    colClasses = "character")
+    data.frame(chr = b[[1]], start = as.integer(b[[2]]) + 1L, end = as.integer(b[[3]]),
+               name = if (ncol(b) >= 4) b[[4]] else rep(NA_character_, nrow(b)),
+               strand = if (ncol(b) >= 6) b[[6]] else rep("*", nrow(b)),
+               stringsAsFactors = FALSE)
+}
 
 sample_id <- snakemake@wildcards[["sample_cs"]]
 tagdir    <- trimws(snakemake@input[["tagdir"]])
@@ -54,37 +65,30 @@ out <- data.frame(Sample = sample_id, TSSDistinctFrag = NA_integer_,
 
 tags <- list.files(tagdir, pattern = "\\.tags\\.tsv$", full.names = TRUE)
 tags <- tags[!sub("\\.tags\\.tsv$", "", basename(tags)) %in% organelles]
-
 if (length(tags)) {
-    # HOMER writes one row per (position, strand, length) with a count, and a
-    # leading empty field. Columns 2-6 are chr, position, strand (0 = +, 1 = -),
-    # count and length.
-    x <- rbindlist(lapply(tags, function(f)
-        fread(f, header = FALSE, select = 2:6,
-              col.names = c("chr", "pos", "strand", "count", "len"),
-              colClasses = list(character = 2, integer = c(3, 4),
-                                numeric = 5, integer = 6))))
-
-    tss <- import(trimws(snakemake@input[["tss"]]))
-    if (length(tss) && nrow(x)) {
-        gr <- GRanges(x[["chr"]], IRanges(x[["pos"]], width = 1L),
-                      strand = ifelse(x[["strand"]] == 0L, "+", "-"))
-        # ignore.strand because the TSS set is stranded and a fragment counts as
-        # being at a TSS on either strand, matching how csRiP is computed.
-        keep <- overlapsAny(gr, tss, ignore.strand = TRUE)
-        v <- as.integer(round(x[["count"]][keep]))
-        v <- v[v > 0]
-
-        if (length(v)) {
-            N  <- sum(as.numeric(v))
-            F  <- length(v)
-            f1 <- sum(v == 1L)
-            f2 <- sum(v == 2L)
-            # Chao1, with the f2 = 0 correction. Both branches reduce to F when the
-            # library has no singletons, which is what an exhausted library looks
-            # like and is the right answer there.
+    tss <- read_bed(trimws(snakemake@input[["tss"]]))
+    if (nrow(tss)) {
+        # complexity.awk streams the tag files and returns only the four counts below,
+        # instead of the whole library being loaded here, which made memory grow with
+        # sequencing depth. A fragment counts whatever its strand.
+        tss <- tss[order(tss$chr, tss$start), ]
+        regions <- tempfile(fileext = ".tsv")
+        write.table(data.frame(tss$chr, tss$start - 1L, tss$end), regions, sep = "\t",
+                    quote = FALSE, row.names = FALSE, col.names = FALSE)
+        counts <- system2("awk", c("-f", shQuote(file.path(snakemake@scriptdir, "complexity.awk")),
+                                   "-v", shQuote(paste0("regions=", regions)), shQuote(tags)),
+                          stdout = TRUE)
+        unlink(regions)
+        status <- attr(counts, "status")
+        if (!is.null(status) && status != 0) stop("complexity.awk failed on ", tagdir)
+        counts <- as.numeric(strsplit(counts[length(counts)], "\t", fixed = TRUE)[[1]])
+        F  <- counts[1]
+        f1 <- counts[2]
+        f2 <- counts[3]
+        N  <- counts[4]
+        if (F > 0) {
             chao <- F + if (f2 > 0) f1^2 / (2 * f2) else f1 * (f1 - 1) / 2
-            out[["TSSDistinctFrag"]] <- F
+            out[["TSSDistinctFrag"]] <- as.integer(F)
             out[["TSSChao1"]]        <- round(chao)
             out[["TSSSaturation"]]   <- round(1 - f1 / N, 4)
         }

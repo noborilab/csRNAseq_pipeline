@@ -1176,7 +1176,8 @@ rule tss_size_composition_library:
     benchmark:
         OUTPUT_DIR + "/qc/{sample_cs}.tss_size_composition.benchmark.txt",
     resources:
-        mem_mb=4000,
+        # Streams the tag files through size_composition.awk; R loads no Bioconductor.
+        mem_mb=500,
     params:
         srna_sizes=" ".join(
             str(int(x)) for x in config["filtering"].get("tss_srna_sizes", []) or []
@@ -1201,7 +1202,7 @@ rule tss_size_composition:
     benchmark:
         OUTPUT_DIR + "/qc/tss_size_composition.benchmark.txt",
     resources:
-        mem_mb=4000,
+        mem_mb=500,
     script:
         "scripts/merge_size_composition.R"
 
@@ -1403,9 +1404,9 @@ rule qc_complexity:
     benchmark:
         OUTPUT_DIR + "/qc/{sample_cs}.qc_complexity.benchmark.txt",
     resources:
-        # A tag directory is an order of magnitude larger than the bedGraphs the
-        # other per-sample QC rules read, and the fragment table is held in memory.
-        mem_mb=6000,
+        # Streams the tag files through complexity.awk, so neither the fragment table nor
+        # Bioconductor is held in memory.
+        mem_mb=500,
     params:
         organelle_chroms=" ".join(config.get("qc", {}).get("organelle_chroms", ["Pt", "Mt"])),
     script:
