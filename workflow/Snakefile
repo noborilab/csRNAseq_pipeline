@@ -748,7 +748,9 @@ rule make_tagdir:
     benchmark:
         OUTPUT_DIR + "/qc/{sample}.tagdir.benchmark.txt",
     resources:
-        mem_mb=4000,
+        # bam2td buffers about 8 bytes per alignment, so this covers some 250M; the
+        # summaries make_tagdir.py writes stream the tags and read single genome bases.
+        mem_mb=2000,
     params:
         bam2td=tool_cmd("bam2td"),
         genome=config["program"]["homer"]["genome"],
@@ -959,7 +961,8 @@ rule merge_initial_tss:
     benchmark:
         OUTPUT_DIR + "/qc/merge_initial_tss.benchmark.txt",
     resources:
-        mem_mb=2000,
+        # A sort and two awk passes over the per-library BEDs.
+        mem_mb=500,
     params:
         in_cs=" ".join(
             OUTPUT_DIR + "/bed/" + s + ".tss.bed" for s in CALL_CS_IDS
@@ -1385,7 +1388,8 @@ rule qc_five_prime:
     benchmark:
         OUTPUT_DIR + "/qc/{sample_cs}.qc_five_prime.benchmark.txt",
     resources:
-        mem_mb=3000,
+        # Base R over the two bedGraphs: a few hundred MB on the test panel.
+        mem_mb=1000,
     params:
         snrnas=config.get("qc", {}).get("snrnas") or "",
         trnas=config.get("qc", {}).get("trnas") or "",

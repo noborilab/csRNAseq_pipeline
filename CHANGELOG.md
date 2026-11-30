@@ -46,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and peak memory falls from 0.9-1.2 GB to 130-155 MB per job, mostly faster too. Their
   memory reservations drop from 4-6 GB to 500 MB, so more of them run at once under a
   memory cap. data.table is no longer used.
+- `qc_five_prime` computes 5'-end precision in base R instead of rtracklayer and
+  GenomicRanges, with identical results on the test panel at 3-5 times less memory
+  (190-420 MB against 1.0-1.4 GB) and 3-5 times faster. Memory reservations are
+  tightened to match: `qc_five_prime` 1 GB (was 3), `make_tagdir` 2 GB (was 4) and
+  `merge_initial_tss` 500 MB (was 2 GB).
 - Every HOMER step other than TSS calling is replaced by a streaming script that holds
   only the regions in memory, not the tag directory, the genome or its annotation:
   - Quantification (`annotatePeaks.pl -raw`, seven calls) is `scripts/count_tags.sh`,
