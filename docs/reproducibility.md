@@ -8,8 +8,10 @@ runs. Snakemake 9.13.3 automatic conda deployment requires the `conda` executabl
 with a micromamba-only installation, activate or `micromamba run` the prepared environment
 and omit `--use-conda`. Core analysis package versions are pinned in both specs. Optional tools and
 transitive dependencies are not completely locked; a successful solve is not evidence
-that every platform has been tested. HOMER requires manual installation on macOS, and
-`bfqutils` and `bam2td` require manual installation on all platforms.
+that every platform has been tested. HOMER requires manual installation on macOS. `bfqutils`
+and `bam2td` are vendored at tagged releases in `workflow/tools` and built by the pipeline
+itself, so their versions travel with the workflow; `workflow/tools/vendor.sh` refreshes
+them from an upstream checkout.
 
 After testing an environment, archive its exact conda package build list:
 
@@ -25,8 +27,9 @@ and confirm the replay with the synthetic suite. For automated per-rule environm
 locking, Snakemake supports platform-specific explicit pin files; see its
 [deployment documentation](https://snakemake.readthedocs.io/en/stable/snakefiles/deployment.html).
 
-`tsl/singularity.def` now uses a public AlmaLinux base, fixed revisions for bfqutils,
-bam2td and bwa, a specified HOMER/genome version, and a fixed
+`tsl/singularity.def` now uses a public AlmaLinux base, a fixed revision of bwa, the
+htslib bundled with samtools (which the vendored bam2td builds against), a specified
+HOMER/genome version, and a fixed
 Bioconductor release. It copies the local workflow instead of cloning a moving branch.
 Build from a clean source snapshot at the repository root so that local config/data
 files are not bundled inadvertently. This is a bwa-focused Linux recipe, not an image

@@ -9,8 +9,6 @@ From: almalinux:9.4
     export PERL5LIB=$PERL5LIB:/opt/software/homer/bin/
     export WORKFLOW_DIR=/opt/software/csRNAseq_pipeline
     export PATH=/opt/software/homer/bin/:$PATH
-    export PATH=/opt/software/bfqutils/:$PATH
-    export PATH=/opt/software/bam2td/:$PATH
     export PATH=/opt/software/snakemake/bin:$PATH
     export PATH=/opt/software/samtools/bin:$PATH
     export PATH=/opt/software/bwa/:$PATH
@@ -51,6 +49,14 @@ From: almalinux:9.4
     ./configure --prefix=/opt/software/samtools
     make
     make install
+    # The htslib bundled with samtools, installed system-wide so the pipeline can build
+    # its vendored bam2td against it (rule build_tool); zlib and libdeflate come from
+    # the -devel packages above. /usr/lib64 keeps it on the default link and load paths.
+    cd htslib-1.21
+    ./configure --prefix=/usr --libdir=/usr/lib64 --with-libdeflate
+    make
+    make install
+    ldconfig
 
     mkdir -p /opt/software/homer
     cd /opt/software/homer
@@ -62,22 +68,6 @@ From: almalinux:9.4
     # -version disables dependency installation, so install the organism explicitly.
     perl configureHomer.pl -install arabidopsis -version v7.0
     perl configureHomer.pl -install tair10 -version v6.0
-
-    cd /opt/software
-    git clone https://github.com/noborilab/bfqutils
-    cd bfqutils
-    git checkout --detach c848439428ad9c2b7de0f0bc0113cc56b729577a
-    make libz
-    make release
-    make test
-
-    cd /opt/software
-    git clone https://github.com/noborilab/bam2td
-    cd bam2td
-    git checkout --detach 361c8b4c5afd3e9a52067a246e055febe02074d9
-    make release-full
-    # Fail the build here rather than at the first make_tagdir job
-    test -x /opt/software/bam2td/bam2td || { echo "bam2td did not build to the expected path" >&2; exit 1; }
 
     cd /opt/software
     git clone https://github.com/lh3/bwa

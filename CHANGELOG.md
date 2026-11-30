@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- bfqutils (v1.5.0) and bam2td (v0.3.1) are vendored in `workflow/tools` and built on the
+  first run by the new `build_tool` rule, against the zlib, libdeflate and htslib in the
+  conda environment, which now lists the compiler and those libraries explicitly.
+  Neither needs installing by hand any more, and the versions travel with the
+  workflow; `workflow/tools/vendor.sh` refreshes a copy from an upstream tag and records
+  the commit in its `VENDORED` file. `program/bfqutils/executable` and
+  `program/bam2td/executable` point at existing binaries instead. Compared with the
+  bfqutils v1.3.0 and bam2td v0.1.0 previously on the test machine's PATH, trimmed reads
+  (14 and 21 million single-end reads) and tag directories (two Arabidopsis libraries)
+  are identical. bam2td now keeps duplicate- and QC-fail-flagged reads, as HOMER does;
+  the pipeline's aligners flag neither, and `filtering/exclude_flags` can drop them. The
+  Singularity recipe installs the htslib bundled with samtools for the bam2td build and
+  no longer builds either tool itself.
 - Optional `input_control` sample-table column for csRNA libraries without a matched
   input. `matched` (the default) keeps the current pairing requirement, `none` calls
   TSSs without `-i`, and `skip_calling` processes a library without calling it, which
@@ -56,6 +69,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dropped from the conda environments, the Singularity recipe and the run manifest.
 
 ### Fixed
+- The example `config/config.yaml` passed `-checkGC`, a makeTagDirectory option, to
+  bam2td through `program/homer/tagdir/extra_args`, which bam2td rejects, so
+  `make_tagdir` failed with the shipped config. It is now empty.
+- `run_info.txt` records the bfqutils version, which it never did (bfqutils has no
+  `--version`), and the paths and vendored commits of the bfqutils and bam2td a run
+  used.
 - Honour `program.bfqutils.sequencing_adapter` for single-end trimming instead of
   silently using bfqutils' built-in adapter. Paired-end merging remains
   overlap-based and receives no adapter option.

@@ -1,0 +1,6 @@
+tool	bam2td
+upstream	https://github.com/noborilab/bam2td
+ref	v0.3.1
+commit	e32969e75e135c7de9fdebad03ca04b521ece49b
+version	v0.3.1
+omitted	src/htslib src/zlib.h src/zconf.h libs/ test/

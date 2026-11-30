@@ -72,8 +72,11 @@ def collect(config, repo):
     tools = ("bwa", "STAR", "bowtie2", "hisat2", "samtools", "pigz",
              "bfqutils", "bam2td", config["program"]["homer"]["tss"].get("program", "findcsRNATSS.pl"),
              "findPeaks", "annotatePeaks.pl")
-    executables = {name: fingerprint(shutil.which(name)) if shutil.which(name)
-                   else {"error": "not on PATH"} for name in tools}
+    # The vendored tools run from the pipeline's own build unless the config points
+    # elsewhere; write_run_info.sh passes the path that was used.
+    located = {name: shutil.which(os.environ.get(name.upper(), "") or name) for name in tools}
+    executables = {name: fingerprint(path) if path else {"error": "not on PATH"}
+                   for name, path in located.items()}
     python_packages = sorted({(d.metadata["Name"], d.version)
                               for d in importlib.metadata.distributions() if d.metadata["Name"]})
     # Conda's installed records include build strings and source URLs. Avoid exporting

@@ -121,6 +121,30 @@ INTERMEDIATE_DIR = abspath(config["files"]["intermediate_dir"])
 OUTPUT_DIR = abspath(config["files"]["output_dir"])
 SCRIPTS_DIR = workflow.basedir + "/scripts"
 
+# bfqutils and bam2td are vendored in workflow/tools and built once per run into the
+# intermediate directory by rule build_tool, against the libraries in the conda
+# environment. program/<tool>/executable points at an existing binary instead, which then
+# is used as given and nothing is built.
+TOOLS_DIR = INTERMEDIATE_DIR + "/tools"
+# Resolved from this file rather than workflow.basedir, which names the top-level
+# Snakefile's directory when this one is pulled in with include:.
+TOOLS_SRC = Path(workflow.current_basedir) / "tools"
+
+
+def tool_executable(name):
+    configured = (config["program"].get(name, {}) or {}).get("executable") or ""
+    return configured.strip()
+
+
+def tool_cmd(name):
+    """What a rule runs for this tool."""
+    return tool_executable(name) or TOOLS_DIR + "/" + name
+
+
+def tool_input(name):
+    """The build a rule depends on, or nothing when the user supplies the binary."""
+    return [] if tool_executable(name) else TOOLS_DIR + "/" + name
+
 # Optional annotation for TSS calling. Without a GTF (or a HOMER genome that carries its
 # own annotation) findcsRNATSS cannot build the annotated-TSS / exon true-positive and
 # false-positive sets it uses to pick the enrichment threshold, and silently falls back to
@@ -432,6 +456,25 @@ def get_input_r2(r):
     return get_input_r1(r) if r and not pd.isna(r) else []
 
 
+rule build_tool:
+    message:
+        "Building vendored {wildcards.tool}"
+    wildcard_constraints:
+        tool="bfqutils|bam2td",
+    input:
+        # Every vendored file, so a refresh with workflow/tools/vendor.sh rebuilds.
+        source=lambda wildcards: sorted(
+            str(p) for p in (TOOLS_SRC / wildcards.tool).rglob("*") if p.is_file()
+        ),
+        script=str(TOOLS_SRC / "build.sh"),
+    output:
+        TOOLS_DIR + "/{tool}",
+    log:
+        OUTPUT_DIR + "/qc/build_{tool}.log",
+    shell:
+        "bash {input.script} {wildcards.tool} {output:q} > {log:q} 2>&1"
+
+
 rule trim:
     message:
         "Trimming {wildcards.sample}"
@@ -442,6 +485,7 @@ rule trim:
         r2=lambda wildcards: get_input_r2(
             sampletab.loc[wildcards.sample, "read_r2"],
         ),
+        bfqutils=tool_input("bfqutils"),
     output:
         temp(INTERMEDIATE_DIR + "/trim/{sample}.fq.gz")
         if not config["program"]["keep_trimmed_fastq"]
@@ -451,6 +495,7 @@ rule trim:
     resources:
         mem_mb=1000,
     params:
+        bfqutils=tool_cmd("bfqutils"),
         max_len=config["filtering"]["max_read_length"],
         # merge detects adapters from mate overlap and has no -a option.
         adapter_args=lambda wildcards: (
@@ -480,9 +525,9 @@ rule trim:
         """
             INPUTR1=`echo {input.r1:q} | sed 's/ /,/g'`
             INPUTR2=`echo {input.r2:q} | sed 's/ /,/g'`
-            bfqutils {params.trim_cmd} {params.adapter_args} -m {params.max_len} $INPUTR1 $INPUTR2 \
+            {params.bfqutils:q} {params.trim_cmd} {params.adapter_args} -m {params.max_len} $INPUTR1 $INPUTR2 \
                 2> {log.trimming} \
-            | bfqutils stats -O -N -l {log.lengths} -g {log.gc} \
+            | {params.bfqutils:q} stats -O -N -l {log.lengths} -g {log.gc} \
                 -q {log.qual} -Q {log.ppqual} -b {log.ppbase} -k {log.kmer} \
                 -o {log.summary} - \
             | {params.zip_cmd} > {output}
@@ -704,6 +749,7 @@ rule make_tagdir:
     input:
         bam=INTERMEDIATE_DIR + "/bam/{sample}.sort.bam",
         bai=INTERMEDIATE_DIR + "/bam/{sample}.sort.bam.bai",
+        bam2td=tool_input("bam2td"),
     output:
         td=directory(OUTPUT_DIR + "/tagdir/{sample}"),
         counts=OUTPUT_DIR + "/qc/{sample}.tag_counts.tsv",
@@ -714,6 +760,7 @@ rule make_tagdir:
     resources:
         mem_mb=4000,
     params:
+        bam2td=tool_cmd("bam2td"),
         genome=config["program"]["homer"]["genome"],
         opt=config["program"]["homer"].get("tagdir", {}).get("extra_args", ""),
         organelles=config["qc"]["organelle_chroms"],
@@ -722,7 +769,8 @@ rule make_tagdir:
             python {workflow.basedir}/scripts/make_tagdir.py \
                 --bam {input.bam:q} --tagdir {output.td:q} --counts {output.counts:q} \
                 --genome {params.genome:q} --extra-args={params.opt:q} \
-                --organelle-chroms {params.organelles:q} > {log:q} 2>&1
+                --organelle-chroms {params.organelles:q} \
+                --bam2td {params.bam2td:q} > {log:q} 2>&1
         """
 
 
@@ -1316,6 +1364,8 @@ rule run_info:
         sample_table=config["sample_table"],
         snakemake_version=snakemake.__version__,
         resolved_config=dict(config),
+        bfqutils=tool_cmd("bfqutils"),
+        bam2td=tool_cmd("bam2td"),
     run:
         import json
         import tempfile
@@ -1324,6 +1374,7 @@ rule run_info:
             json.dump(dict(config), fh, indent=2, default=str)
             dump = fh.name
         shell(
+            "BFQUTILS={params.bfqutils:q} BAM2TD={params.bam2td:q} "
             "PIPELINE_VERSION={params.version:q} REPO_DIR={params.repo:q} "
             "SAMPLE_TABLE={params.sample_table:q} SNAKEMAKE_VERSION={params.snakemake_version:q} "
             "CONFIG_DUMP=" + dump + " OUT={output:q} "

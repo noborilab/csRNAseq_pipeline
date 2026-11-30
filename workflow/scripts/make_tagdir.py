@@ -20,6 +20,8 @@ MAX_READ_LENGTH = 32000
 # position order, so a window this size serves many tags per read.
 FASTA_BLOCK = 1 << 20
 COMPLEMENT = {"A": "T", "C": "G", "G": "C", "T": "A"}
+# The bam2td to run: the pipeline's own build of the vendored copy, or a user's own.
+BAM2TD = "bam2td"
 
 
 def tag_count(directory):
@@ -195,7 +197,7 @@ def build_subset(bam, directory, genome, options, regions, bed):
     command = ["samtools", "view", "-u", *select, str(bam)]
     with subprocess.Popen(command, stdout=subprocess.PIPE) as source:
         try:
-            subprocess.run(["bam2td", str(directory), "/dev/stdin",
+            subprocess.run([BAM2TD, str(directory), "/dev/stdin",
                             "-genome", genome, *options], stdin=source.stdout, check=True)
         finally:
             source.stdout.close()
@@ -229,7 +231,7 @@ def make_tagdir(bam, directory, counts, genome, extra_args, organelles):
                 build_subset(bam, orgdir, genome, options, organellar, tmp / "organelle.bed")
                 excluded = tag_count(orgdir)
     else:
-        subprocess.run(["bam2td", str(directory), str(bam),
+        subprocess.run([BAM2TD, str(directory), str(bam),
                         "-genome", genome, *options], check=True)
 
     write_length_distribution(directory)
@@ -246,6 +248,9 @@ if __name__ == "__main__":
     parser.add_argument("--genome", required=True)
     parser.add_argument("--extra-args", default="")
     parser.add_argument("--organelle-chroms", nargs="*", default=[])
+    parser.add_argument("--bam2td", default="bam2td",
+                        help="bam2td executable (default: the one on PATH)")
     args = parser.parse_args()
+    BAM2TD = args.bam2td
     make_tagdir(args.bam, args.tagdir, args.counts, args.genome,
                 args.extra_args, args.organelle_chroms)

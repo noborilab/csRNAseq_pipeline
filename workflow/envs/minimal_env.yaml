@@ -33,7 +33,12 @@ dependencies:
   - r-readr =2.1.5                   # fast TSV reading
   - r-data-table >=1.15             # fread in qc_complexity.R
 
-  # ── Not available via conda ─────────────────────────────────────────────────
-  # bfqutils (adapter trimming) must be installed manually:
-  #   https://github.com/noborilab/bfqutils
-# bam2td must also be installed manually: https://github.com/noborilab/bam2td
+  # ── Building the vendored bfqutils and bam2td ────────────────────────────────
+  # Both are vendored in workflow/tools and compiled on the first run (rule
+  # build_tool) against these libraries. All but c-compiler already come in with
+  # samtools and r-base; they are listed so the build never depends on that.
+  - c-compiler
+  - make
+  - htslib =1.22.1
+  - libdeflate
+  - zlib

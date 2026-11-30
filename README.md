@@ -20,14 +20,16 @@ conda env create -f workflow/envs/minimal_env.yaml
 conda activate csRNAseq
 ```
 
-Three dependencies are not on conda, or not for every platform, and need installing by
-hand:
+HOMER is not on conda for every platform: on anything other than Linux, follow
+http://homer.ucsd.edu/homer/introduction/install.html, deleting the HOMER line from the
+yaml first if you still want to use the environment files.
 
-- **bfqutils**: https://github.com/noborilab/bfqutils
-- **bam2td**: https://github.com/noborilab/bam2td
-- **HOMER**: on anything other than Linux, follow
-  http://homer.ucsd.edu/homer/introduction/install.html, deleting the HOMER line from the
-  yaml first if you still want to use the environment files.
+[bfqutils](https://github.com/noborilab/bfqutils) and
+[bam2td](https://github.com/noborilab/bam2td) need no installing. Both are vendored in
+`workflow/tools` at a tagged release (recorded in each `VENDORED` file) and compiled on
+the first run against the libraries in the conda environment, which also supplies the
+compiler. To use binaries of your own instead, set `program / bfqutils / executable` and
+`program / bam2td / executable`.
 
 Installing a HOMER genome with `perl configureHomer.pl -install tair10` is optional, and
 convenient when one exists for your organism, since those genomes come with their own
@@ -36,9 +38,8 @@ annotation. If there is none, or you would rather not install it, point
 through `program / homer / tss / gtf`.
 
 The workflow's `--use-conda` setting now points to the tracked `full_env.yaml` (relative
-to the Snakefile), covering every supported aligner. Manually installed `bfqutils` and
-`bam2td` must remain on PATH. On macOS also install HOMER manually and remove its conda
-entry. Core analysis versions are pinned; transitive dependencies still require an
+to the Snakefile), covering every supported aligner. On macOS install HOMER manually and remove its
+conda entry. Core analysis versions are pinned; transitive dependencies still require an
 [environment snapshot](docs/reproducibility.md) for exact replay.
 
 ## Running

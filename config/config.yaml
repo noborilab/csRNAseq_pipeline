@@ -48,7 +48,7 @@ program:
   homer:
     genome: "tair10"
     tagdir:
-      extra_args: "-checkGC"
+      extra_args: ""
     tss:
       size: 100
       ntagthreshold: 3

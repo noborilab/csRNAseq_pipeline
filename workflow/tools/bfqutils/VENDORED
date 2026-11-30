@@ -1,0 +1,6 @@
+tool	bfqutils
+upstream	https://github.com/noborilab/bfqutils
+ref	v1.5.0
+commit	e7f6b0aff117d31f61d4164d86b95a73f59a4966
+version	v1.5.0
+omitted	src/zlib.h src/zconf.h libs/ test/

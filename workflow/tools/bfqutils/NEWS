@@ -1,0 +1,186 @@
+CHANGES IN VERSION 1.5.0 (2026-11-30)
+--------------------------------------
+
+* Gzip output (-z) in all subcommands is now compressed with a bundled copy
+  of libdeflate v1.26 instead of zlib, which roughly halves the time spent
+  compressing. The output is written as a series of gzip members (one per
+  256 KB of FastQ), which gunzip, zcat and zlib all read as a single file.
+  The decompressed output is unchanged.
+
+* Faster overlap detection in `merge` and `trimpe`. Only mismatches within the
+  first 50 bases of an overlap can change whether it is accepted, so each
+  offset now counts those mismatches without branching instead of scanning
+  base by base. The overlap code is now shared between the two subcommands
+  (src/bfqoverlap.h).
+
+* Output records are assembled in a buffer and written in large chunks
+  instead of through printf/gzprintf (src/bfqout.h).
+
+* On a simulated set of 300,000 PE150 pairs (macOS arm64), `merge` went from
+  2.5 s to 1.7 s, `merge -z` from 5.7 s to 3.3 s, and `trimpe -i -z` from
+  8.4 s to 4.5 s. On their own these changes leave the output identical to
+  v1.4.0 (but see the polyG fix below).
+
+* Fixed polyG trimming in `merge`, `trimse` and `trimpe` setting the read
+  length one base past the end of the trimmed sequence. The printed reads
+  looked fine, but the extra base was counted by the length filters (-M/-m),
+  counted as a low-quality base, and took part in overlap detection and
+  adapter matching. On simulated data this mostly affected `trimse`, which
+  now trims some 3' adapters it previously missed after a polyG tail was
+  removed.
+
+* Input errors are no longer silently treated as the end of the file. A
+  truncated or corrupt file, a record whose quality string is missing or of
+  the wrong length, or FASTA input now stops every subcommand with an error
+  (before, the output was cut short and the exit status was still 0). In
+  `merge` and `trimpe`, R2 having more reads than R1 is also now an error
+  (fewer reads already was).
+
+* `merge` and `trimpe` check that each R1/R2 pair has the same read name,
+  ignoring any /1 and /2 suffixes, and stop if the files are out of sync.
+  Use -P to skip the check (for example if your mates are named differently).
+
+* New -Z option to set the gzip compression level (0 to 12, default 6) in all
+  subcommands; it implies -z. `trimpe` now also compresses any output file
+  (-1, -2 or -s) whose name ends in .gz, even without -z.
+
+* `merge` and `trimse` print 0.00% instead of nan% for empty input. `merge`,
+  `trimse` and `trimpe` now give an error when given more than 1023
+  comma-separated input files (before, they silently processed nothing).
+
+CHANGES IN VERSION 1.4.0 (2026-09-11)
+--------------------------------------
+
+* Faster quality trimming in `merge`, `trimse`, and `trimpe`: cache PHRED
+  error probabilities and compare against a precomputed threshold. Retain
+  the original calculation near the quality cutoff to preserve
+  rounding-sensitive trimming decisions.
+
+* Add numerical regression tests for all three trimming implementations,
+  including quality-threshold boundaries and signed/unsigned char builds.
+  Include a reproducible benchmark with output-equivalence checks.
+
+CHANGES IN VERSION 1.3.0 (2026-05-04)
+--------------------------------------
+
+* New `bfqutils trimpe` subcommand: paired-end adapter and quality
+  trimming via overlap analysis. Uses the same overlap-detection
+  algorithm as `merge` to locate the insert boundary on each mate, then
+  truncates R1 and R2 to the insert length without merging them. No
+  adapter sequence is required. Supports separate file output (-1/-2),
+  interleaved stdout (-i), an optional singletons file (-s) for
+  surviving mates whose pair failed filtering, and the same quality and
+  length filter options as `trimse`.
+
+CHANGES IN VERSION 1.2.4 (2026-05-04)
+--------------------------------------
+
+* Fixed k-mer sort order being non-deterministic across platforms. When
+  two k-mers had equal counts, qsort produced different orderings on
+  macOS and Linux due to its unstable sort. A secondary sort by k-mer
+  index now ensures identical output everywhere.
+
+* Expanded test suite: 47 tests across all three subcommands. Per-tool
+  test scripts with dedicated fixtures cover flag-level behaviour, edge
+  cases (empty reads, all-N reads, no-adapter reads, sub-minLen reads,
+  polyG tails, quality-threshold borderline cases, null header comments,
+  known-median distributions), error paths, and stdin/-z/comma-separated
+  input handling. CI now runs the full suite on macOS and on Ubuntu with
+  both gcc and clang.
+
+CHANGES IN VERSION 1.2.3 (2026-04-30)
+--------------------------------------
+
+* Fixed undefined behaviour in `stats -O` output when reads have no
+  whitespace-separated comment in their header line. The comment field
+  was passed as NULL to printf, producing a literal "(null)" token in
+  the output and corrupting downstream FASTQ parsing.
+
+CHANGES IN VERSION 1.2.2 (2026-04-30)
+--------------------------------------
+
+* Fixed the -g flag having no effect in `trimse` and `merge`. The option
+  was documented and handled in code but was missing from the getopt
+  option string, so passing -g caused an "invalid option" error instead
+  of configuring the polyG tail trimming threshold.
+
+* Fixed undefined behaviour in `stats` when encountering reads with a
+  zero-length sequence (empty reads, or reads trimmed to nothing by
+  3-prime quality trimming). Division by zero and a subsequent cast from
+  NaN to int were both UB.
+
+* Fixed `stats` k-mer obs/exp ratios printing NaN or inf when no valid
+  k-mers were observed (e.g. all reads contain only Ns, or all reads are
+  shorter than the chosen -K value).
+
+* Fixed base-composition and Q20/Q30 percentages in `stats` printing NaN
+  when all reads in the input have zero-length sequences.
+
+* Fixed `stats -n` accepting non-numeric arguments silently (e.g. -n abc
+  was treated as -n 0, disabling the read limit).
+
+CHANGES IN VERSION 1.2.1 (2026-04-30)
+--------------------------------------
+
+* Fixed `trimse` silently discarding reads for which no adapter match was
+  found. Only reads trimmed to zero length (adapter at position 0) should
+  be dropped.
+
+* Fixed `trimse` ignoring the default minimum read length of 15 bp. The
+  -M default was initialised to 0 instead of 15.
+
+* Fixed `trimse` and `merge` 3-prime quality trimming using integer
+  arithmetic for the mean-window Phred comparison, causing the threshold
+  to snap to the nearest multiple of 10.
+
+* Fixed `stats` reporting mean quality as the median read length. The
+  statMedian function was accumulating base counts rather than read counts.
+
+* Fixed `stats` crashing on exit when no histogram output files were
+  requested. Several FILE handles were unconditionally passed to fclose
+  despite being NULL.
+
+* Fixed `stats` writing summary output to stdout instead of stderr when
+  no -o file was specified.
+
+* Fixed `stats` error message for -z used without -O referring to -o
+  instead of -O.
+
+* Fixed several memory leaks in `stats`: GC histogram and per-position
+  count histogram data arrays were not freed on exit.
+
+* Fixed a typo in the `bfqutils` help text ("single-rend" -> "single-end").
+
+CHANGES IN VERSION 1.2.0 (2025-10-23)
+--------------------------------------
+
+* `trimse` now accepts multiple comma-separated input filenames, matching
+  the existing behaviour of `merge`.
+
+CHANGES IN VERSION 1.1.0 (2025-10-18)
+--------------------------------------
+
+* All tools are now distributed as subcommands of a single `bfqutils`
+  binary: `bfqutils merge`, `bfqutils trimse`, `bfqutils stats`.
+
+* `merge` accepts multiple comma-separated input filename pairs to
+  process several samples in a single invocation.
+
+CHANGES IN VERSION 1.0 (2025-04-22)
+-------------------------------------
+
+* Initial release of the separate bfqmerge, bfqtrimse, and bfqstats
+  binaries.
+
+* bfqmerge: paired-end read merging via overlap detection with
+  configurable mismatch tolerance (-o, -d, -p). Includes polyG tail
+  trimming (-g), 3-prime window quality trimming (-t, -w), and
+  post-merge quality filtering (-Q, -u, -n).
+
+* bfqtrimse: single-end adapter trimming with polyG tail trimming,
+  3-prime window quality trimming, and length/quality filtering.
+
+* bfqstats: FastQ quality statistics including read length and GC
+  content histograms, per-position quality and base composition, k-mer
+  counts and obs/exp enrichment scores, and optional passthrough output
+  (-O).

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise the production trim rule with real bfqutils and known fragments."""
+"""Exercise the production trim rule with real bfqutils and known fragments.
+
+The rule runs the vendored bfqutils, which the pipeline builds on the first run, so each
+test also exercises rule build_tool."""
 import csv
 import gzip
 from pathlib import Path
@@ -107,7 +110,7 @@ class TrimmingAdapters(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    missing = [tool for tool in ("snakemake", "bfqutils") if shutil.which(tool) is None]
+    missing = [tool for tool in ("snakemake", "make") if shutil.which(tool) is None]
     if missing:
         raise SystemExit("Required test tools missing: " + ", ".join(missing))
     unittest.main()

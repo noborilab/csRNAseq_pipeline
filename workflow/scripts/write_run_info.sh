@@ -47,8 +47,18 @@ ver() {
     ver STAR STAR --version
     ver bowtie2 bowtie2 --version
     ver hisat2 hisat2 --version
-    ver bfqutils bfqutils --version
-    ver bam2td bam2td --version
+    # bfqutils has no --version; it prints its version banner when run without a command.
+    ver bfqutils "${BFQUTILS:-bfqutils}"
+    ver bam2td "${BAM2TD:-bam2td}" --version
+    for vendored in "$REPO_DIR"/workflow/tools/*/VENDORED; do
+        [[ -f "$vendored" ]] || continue
+        printf '  %-12s vendored %s, %s\n' \
+            "$(awk -F'\t' '$1 == "tool" {print $2}' "$vendored")" \
+            "$(awk -F'\t' '$1 == "version" {print $2}' "$vendored")" \
+            "$(awk -F'\t' '$1 == "commit" {print $2}' "$vendored")"
+    done
+    printf '  %-12s %s\n' "bfqutils at" "${BFQUTILS:-bfqutils}"
+    printf '  %-12s %s\n' "bam2td at" "${BAM2TD:-bam2td}"
     # HOMER help text contains numeric thresholds that are not software versions.
     # Its config.txt and executable fingerprints below identify the installed build.
     printf '  %-12s %s\n' HOMER "$(command -v findcsRNATSS.pl > /dev/null 2>&1 && dirname "$(command -v findcsRNATSS.pl)" || echo '(not on PATH)')"

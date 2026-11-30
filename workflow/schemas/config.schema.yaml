@@ -55,6 +55,23 @@ properties:
               Number of pigz compression threads. Only used when use_pigz
               is true. Capped automatically to leave at least two threads
               for bfqutils itself.
+          executable:
+            type: string
+            default: ""
+            description: >
+              An existing bfqutils binary to use instead of the copy vendored in
+              workflow/tools, which is otherwise built on the first run. Empty by
+              default.
+      bam2td:
+        type: object
+        properties:
+          executable:
+            type: string
+            default: ""
+            description: >
+              An existing bam2td binary to use instead of the copy vendored in
+              workflow/tools, which is otherwise built on the first run. Empty by
+              default.
       alignment_threads:
         type: integer
         default: 1
@@ -218,7 +235,9 @@ properties:
                 type: string
                 default: ""
                 description: >
-                  Extra arguments passed to bam2td (e.g. -mapq, -tbp).
+                  Extra arguments passed to bam2td (e.g. -mapq, -tbp). Only bam2td's
+                  own import options are accepted; HOMER makeTagDirectory options such
+                  as -checkGC make bam2td stop with an error.
           tss:
             type: object
             properties:
