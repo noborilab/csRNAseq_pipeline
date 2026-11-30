@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in an existing results directory, although HOMER receives the same command for paired
   libraries. Pass `--rerun-triggers mtime` to process only new or changed samples.
 
+### Removed
+- bedtools is no longer a dependency. Its only use, the strand-aware merge in
+  `merge_initial_tss`, is now `workflow/scripts/merge_tss.sh` (sort and awk), which
+  merges overlapping and book-ended intervals exactly as `bedtools merge -s` did. It is
+  dropped from the conda environments, the Singularity recipe and the run manifest.
+
 ### Fixed
 - Honour `program.bfqutils.sequencing_adapter` for single-end trimming instead of
   silently using bfqutils' built-in adapter. Paired-end merging remains

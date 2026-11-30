@@ -13,7 +13,6 @@ From: almalinux:9.4
     export PATH=/opt/software/bam2td/:$PATH
     export PATH=/opt/software/snakemake/bin:$PATH
     export PATH=/opt/software/samtools/bin:$PATH
-    export PATH=/opt/software/bedtools2/bin:$PATH
     export PATH=/opt/software/bwa/:$PATH
 
 %files
@@ -79,12 +78,6 @@ From: almalinux:9.4
     make release-full
     # Fail the build here rather than at the first make_tagdir job
     test -x /opt/software/bam2td/bam2td || { echo "bam2td did not build to the expected path" >&2; exit 1; }
-
-    cd /opt/software
-    git clone https://github.com/arq5x/bedtools2
-    cd bedtools2
-    git checkout --detach v2.31.1
-    make
 
     cd /opt/software
     git clone https://github.com/lh3/bwa

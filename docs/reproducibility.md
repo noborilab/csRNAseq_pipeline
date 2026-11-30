@@ -26,7 +26,7 @@ locking, Snakemake supports platform-specific explicit pin files; see its
 [deployment documentation](https://snakemake.readthedocs.io/en/stable/snakefiles/deployment.html).
 
 `tsl/singularity.def` now uses a public AlmaLinux base, fixed revisions for bfqutils,
-bam2td and bwa, a bedtools release, a specified HOMER/genome version, and a fixed
+bam2td and bwa, a specified HOMER/genome version, and a fixed
 Bioconductor release. It copies the local workflow instead of cloning a moving branch.
 Build from a clean source snapshot at the repository root so that local config/data
 files are not bundled inadvertently. This is a bwa-focused Linux recipe, not an image

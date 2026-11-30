@@ -10,7 +10,7 @@ Tests live in `tests/` and are organised into four layers, from fastest to slowe
 | `e2e` | `./tests/run_tests.sh e2e` | all pipeline tools | Full pipeline on synthetic data |
 | `all` | `./tests/run_tests.sh all` | all | Everything, cheapest first |
 
-Run from the repository root inside your Singularity container (or with HOMER, bfqutils, bwa, samtools, bedtools, and R on PATH).
+Run from the repository root inside your Singularity container (or with HOMER, bfqutils, bwa, samtools, and R on PATH).
 
 ## Synthetic fixtures
 

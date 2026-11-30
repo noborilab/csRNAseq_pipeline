@@ -16,7 +16,6 @@ dependencies:
   # bwa covers both bwa-aln and bwa-mem modes
   - bwa =0.7.19
   - samtools =1.22.1
-  - bedtools =2.31.1
   # Optional: parallel gzip, only needed when use_pigz: True in config
   - pigz
 

@@ -43,7 +43,6 @@ ver() {
     ver snakemake snakemake --version
     ver R R --version
     ver samtools samtools --version
-    ver bedtools bedtools --version
     ver bwa bwa
     ver STAR STAR --version
     ver bowtie2 bowtie2 --version

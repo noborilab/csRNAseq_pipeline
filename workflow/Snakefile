@@ -828,7 +828,7 @@ rule find_tss_initial:
             else
                 # Keep going so one bad library does not stall the run, but say so loudly:
                 # an empty BED silently drops this library from the consensus union, and
-                # the only other symptom is a confusing bedtools error further downstream.
+                # the only other symptom is a confusing error further downstream.
                 echo "WARNING: {params.prog} produced no TSSs for {wildcards.sample}; writing an empty TSS set. This library will not contribute to the consensus. See {log}" | tee -a {log} >&2
                 touch {output.tss} {output.bed} {output.stats}
             fi
@@ -940,30 +940,23 @@ rule merge_initial_tss:
         in_cs=" ".join(
             OUTPUT_DIR + "/bed/" + s + ".tss.bed" for s in CALL_CS_IDS
         ),
-        # /dev/null when the run has no inputs: a bare cat with no arguments would read
-        # the rule's stdin instead. The merged input set then comes out empty, which every
-        # consumer already handles, since input libraries often call nothing at all.
+        # Empty when the run has no inputs. merge_tss.sh then prints nothing and the merged
+        # input set comes out empty, which every consumer already handles, since input
+        # libraries often call nothing at all.
         in_in=" ".join(
             OUTPUT_DIR + "/bed/" + s + ".tss.bed" for s in IN_IDS
-        ) or "/dev/null",
+        ),
         valid_chroms=" ".join(VALID_CHROMS),
     shell:
-        # The second sort is not redundant: "merge -s" emits merged records in the order it
-        # meets them, interleaving strands, and the awk below names TSSs by NR. Re-sorting
-        # first makes TSS_<n> follow coordinate order deterministically.
+        # merge_tss.sh returns the merged intervals in coordinate order, which matters
+        # because the awk below names TSSs by NR, so TSS_<n> follows the genome.
         """
-            cat {params.in_cs} \
-            | bedtools sort -i stdin \
-            | bedtools merge -s -c 6 -o distinct -i stdin \
-            | bedtools sort -i stdin \
+            bash {workflow.basedir}/scripts/merge_tss.sh {params.in_cs} \
             | awk -v vc="{params.valid_chroms}" \
                 'BEGIN{{IFS="\t";OFS="\t";n=split(vc,a," ");for(i=1;i<=n;i++) ok[a[i]]=1}} \
                 (ok[$1]){{print $1,$2,$3,"TSS_" NR,"0",$4}}' \
                 > {output.cs}
-            cat {params.in_in} \
-            | bedtools sort -i stdin \
-            | bedtools merge -s -c 6 -o distinct -i stdin \
-            | bedtools sort -i stdin \
+            bash {workflow.basedir}/scripts/merge_tss.sh {params.in_in} \
             | awk -v vc="{params.valid_chroms}" \
                 'BEGIN{{IFS="\t";OFS="\t";n=split(vc,a," ");for(i=1;i<=n;i++) ok[a[i]]=1}} \
                 (ok[$1]){{print $1,$2,$3,"TSS_" NR,"0",$4}}' \
@@ -1002,7 +995,7 @@ rule quantify_initial_cs_tss:
         # Sorted on the way out: annotatePeaks emits its rows in the order its threads
         # finish, so these tables came out shuffled between two runs on the same data,
         # which is what moved the Initial replicate correlation in the last bit of a
-        # double. Coordinate order also matches all_*.tss_merged.bed, which bedtools
+        # double. Coordinate order also matches all_*.tss_merged.bed, which merge_tss.sh
         # already sorts.
         """
             annotatePeaks.pl {input.tss} {params.genome} \
@@ -1052,7 +1045,7 @@ rule quantify_initial_in_tss:
         # Sorted on the way out: annotatePeaks emits its rows in the order its threads
         # finish, so these tables came out shuffled between two runs on the same data,
         # which is what moved the Initial replicate correlation in the last bit of a
-        # double. Coordinate order also matches all_*.tss_merged.bed, which bedtools
+        # double. Coordinate order also matches all_*.tss_merged.bed, which merge_tss.sh
         # already sorts.
         """
             annotatePeaks.pl {input.tss} {params.genome} \

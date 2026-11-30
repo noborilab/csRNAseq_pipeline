@@ -69,7 +69,7 @@ def reference_paths(config):
 
 
 def collect(config, repo):
-    tools = ("bwa", "STAR", "bowtie2", "hisat2", "samtools", "bedtools", "pigz",
+    tools = ("bwa", "STAR", "bowtie2", "hisat2", "samtools", "pigz",
              "bfqutils", "bam2td", config["program"]["homer"]["tss"].get("program", "findcsRNATSS.pl"),
              "findPeaks", "annotatePeaks.pl", "makeTagDirectory", "makeUCSCfile")
     executables = {name: fingerprint(shutil.which(name)) if shutil.which(name)
