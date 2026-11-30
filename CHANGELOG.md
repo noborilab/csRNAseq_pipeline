@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Optional gzipped tag directories (`program/homer/tagdir/compress`, off by default),
+  about a sixth of the size. Every step that reads tags streams the `.tags.tsv.gz` files
+  directly; `find_tss_initial` unpacks the two directories it needs into its shadow
+  directory for HOMER, which cannot read them. Results are identical to a run with plain
+  tag directories, which the new `e2e/gzip_tagdir` test checks.
 - bfqutils (v1.5.0) and bam2td (v0.3.1) are vendored in `workflow/tools` and built on the
   first run by the new `build_tool` rule, against the zlib, libdeflate and htslib in the
   conda environment, which now lists the compiler and those libraries explicitly.

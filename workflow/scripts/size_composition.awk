@@ -1,8 +1,8 @@
 # Read-size composition of each TSS cluster in one tag directory, in a single streaming
 # pass. Called by tss_size_composition.R, which writes the table.
 #
-#   awk -f size_composition.awk -v regions=<file> -v srna="21 22 ..." -v top_max=<n> \
-#       <tag directory>/*.tags.tsv
+#   gzip -dcf <tag directory>/*.tags.tsv* | \
+#       awk -f size_composition.awk -v regions=<file> -v srna="21 22 ..." -v top_max=<n>
 #
 # <file> lists the clusters, one per line: row number, chromosome, strand (0 for +, 1 for
 # -, as HOMER's tag files write it), BED start and end, sorted by chromosome, strand and
@@ -57,11 +57,10 @@ function flush(k,    m, i, j, t, v, lens, vals, total, small, cum) {
     delete cur[k]
     nl[k] = 0
 }
-FNR == 1 {
-    for (k in cur) flush(k)
+NR == 1 {
     if (NF != 6) {
-        printf "unexpected tag file layout in %s: %d columns, expected 6 " \
-               "(name, chr, pos, strand, count, len)\n", FILENAME, NF > "/dev/stderr"
+        printf "unexpected tag file layout: %d columns, expected 6 " \
+               "(name, chr, pos, strand, count, len)\n", NF > "/dev/stderr"
         exit 1
     }
 }

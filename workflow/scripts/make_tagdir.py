@@ -205,7 +205,14 @@ def build_subset(bam, directory, genome, options, regions, bed):
             raise subprocess.CalledProcessError(source.returncode, command)
 
 
-def make_tagdir(bam, directory, counts, genome, extra_args, organelles):
+def compress_tags(directory):
+    """Gzip the tag files in place, after everything that reads them here has run. -n so
+    the files do not record a timestamp and two runs stay byte-identical."""
+    for path in tag_files(directory):
+        subprocess.run(["gzip", "-n", "-f", str(path)], check=True)
+
+
+def make_tagdir(bam, directory, counts, genome, extra_args, organelles, compress=False):
     options = shlex.split(extra_args)
     directory = Path(directory)
     counts = Path(counts)
@@ -238,6 +245,8 @@ def make_tagdir(bam, directory, counts, genome, extra_args, organelles):
     write_five_prime_base(directory, genome)
     retained = tag_count(directory)
     counts.write_text(f"TotalReads\t{retained + excluded}\nOrganelleReads\t{excluded}\n")
+    if compress:
+        compress_tags(directory)
 
 
 if __name__ == "__main__":
@@ -250,7 +259,9 @@ if __name__ == "__main__":
     parser.add_argument("--organelle-chroms", nargs="*", default=[])
     parser.add_argument("--bam2td", default="bam2td",
                         help="bam2td executable (default: the one on PATH)")
+    parser.add_argument("--compress", action="store_true",
+                        help="gzip the tag files once the summaries are written")
     args = parser.parse_args()
     BAM2TD = args.bam2td
     make_tagdir(args.bam, args.tagdir, args.counts, args.genome,
-                args.extra_args, args.organelle_chroms)
+                args.extra_args, args.organelle_chroms, args.compress)

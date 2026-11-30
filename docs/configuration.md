@@ -102,6 +102,18 @@ STAR defaults to the benchmark's `end_to_end_unique` mode: `align_ends_type:
 `out_filter_multimap_nmax: 1` (unique mappings only). Bowtie2 defaults to
 `extra_params: "--sensitive"`.
 
+## `program / homer / tagdir / compress`
+
+Off by default. When on, `make_tagdir` gzips each `<chr>.tags.tsv` once it has written
+the read-length and 5' base summaries, which leaves the tag directories at about a sixth
+of their size. Every step that reads tags (quantification, bedGraphs, size composition,
+complexity) streams the gzipped files directly. HOMER's TSS calling cannot read them, so
+`find_tss_initial` unpacks the two tag directories it needs into its temporary shadow
+directory for the length of the job, which costs a few seconds and that much temporary
+disk per job. Results are identical either way. Leave it off if you run HOMER commands
+by hand on `results/tagdir`, which would then need the files unpacked first
+(`gunzip -k results/tagdir/<library>/*.tags.tsv.gz`).
+
 ## `program / homer / genome`
 
 A HOMER genome name such as `hg38`, `mm10` or `tair10`, matching a genome configured in

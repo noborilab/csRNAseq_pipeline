@@ -756,13 +756,18 @@ rule make_tagdir:
         genome=config["program"]["homer"]["genome"],
         opt=config["program"]["homer"].get("tagdir", {}).get("extra_args", ""),
         organelles=config["qc"]["organelle_chroms"],
+        compress=(
+            "--compress"
+            if config["program"]["homer"].get("tagdir", {}).get("compress", False)
+            else ""
+        ),
     shell:
         """
             python {workflow.basedir}/scripts/make_tagdir.py \
                 --bam {input.bam:q} --tagdir {output.td:q} --counts {output.counts:q} \
                 --genome {params.genome:q} --extra-args={params.opt:q} \
                 --organelle-chroms {params.organelles:q} \
-                --bam2td {params.bam2td:q} > {log:q} 2>&1
+                --bam2td {params.bam2td:q} {params.compress} > {log:q} 2>&1
         """
 
 
@@ -810,14 +815,18 @@ rule find_tss_initial:
         localfold=config["program"]["homer"]["tss"]["local_fold"],
         # Without -i, HOMER still finds and thresholds clusters but applies no
         # input-enrichment filter and reports csRNAinput and foldInput as na.
-        control=lambda wildcards: (
-            "-i " + control_tagdir(wildcards.sample)
-            if control_tagdir(wildcards.sample)
-            else ""
-        ),
+        control_dir=lambda wildcards: control_tagdir(wildcards.sample) or "",
     shell:
+        # plain_tagdir.sh hands back the tag directory itself when its tags are plain,
+        # and an unpacked copy in this job's shadow directory when they are gzipped,
+        # since HOMER cannot read those.
         """
-            {params.prog} {input.sample} {params.control} \
+            sample_td=$(bash {workflow.basedir}/scripts/plain_tagdir.sh {input.sample} unpacked)
+            control=""
+            if [[ -n "{params.control_dir}" ]]; then
+                control="-i $(bash {workflow.basedir}/scripts/plain_tagdir.sh {params.control_dir} unpacked)"
+            fi
+            {params.prog} "$sample_td" $control \
                 -o {params.prefix} -genome {params.genome} \
                 -size {params.size} -ntagThreshold {params.ntags} \
                 -pseudoCount {params.pseudo} -defaultLog2Fold {params.deffold} \

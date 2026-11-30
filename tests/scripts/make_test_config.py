@@ -46,6 +46,8 @@ def main():
                         "program/homer/tss/default_log2_fold)")
     p.add_argument("--gtf", default=None,
                    help="Set program/homer/tss/gtf (repo-relative path)")
+    p.add_argument("--compress-tagdirs", action="store_true",
+                   help="Set program/homer/tagdir/compress")
     p.add_argument("--sample-table", default=None,
                    help="Use this sample sheet (repo-relative) instead of tests/data/samples.tsv")
     p.add_argument("--alignment-program",
@@ -108,6 +110,8 @@ def main():
         cfg["qc"]["min_log2_fold"] = args.min_log2_fold
     if args.gtf is not None:
         cfg["program"]["homer"]["tss"]["gtf"] = abs_fixture(args.gtf)
+    if args.compress_tagdirs:
+        cfg["program"]["homer"].setdefault("tagdir", {})["compress"] = True
     if args.alignment_program is not None:
         cfg["program"]["alignment_program"] = args.alignment_program
         # STAR's SA pre-indexing string must satisfy genomeSAindexNbases ≤ log2(L)/2-1.

@@ -448,6 +448,41 @@ run_input_control_e2e() {
     done
 }
 
+# ── gzipped tag directories ───────────────────────────────────────────────────
+# The default case twice, with plain and with gzipped tag directories. Everything read
+# from the tags must come out the same, and the compressed run must still pass the full
+# assertions, golden QC tables included.
+run_gzip_tagdir_e2e() {
+    local plain packed cfg cfg2 f rc=0
+    plain=$(mktemp -d); packed=$(mktemp -d)
+    cfg=$(make_cfg "$plain" "$plain" "$plain/index/genome.fa")
+    cfg2=$(make_cfg "$packed" "$packed" "$packed/index/genome.fa" --compress-tagdirs)
+    snakemake --cores 4 -s workflow/Snakefile --configfile "$cfg" 2>&1 || rc=1
+    snakemake --cores 4 -s workflow/Snakefile --configfile "$cfg2" 2>&1 || rc=1
+    if [[ $rc -eq 0 ]]; then
+        python tests/e2e/assertions.py "$packed" --no-annotation || rc=1
+        if compgen -G "$packed/tagdir/*/*.tags.tsv" > /dev/null \
+                || ! compgen -G "$packed/tagdir/*/*.tags.tsv.gz" > /dev/null; then
+            echo "  FAIL: tag directories were not stored gzipped" >&2; rc=1
+        fi
+        for f in tss.consensus.bed tss.final.bed tss.final.raw.txt tss.final.cpm.txt \
+                 tss.consensus.homer.raw.txt tss.final.in.raw.txt norm_factors.txt \
+                 qc_final_cs.txt qc_final_in.txt; do
+            if ! cmp -s <(sed "s#$plain#X#g" "$plain/$f") <(sed "s#$packed#X#g" "$packed/$f"); then
+                echo "  FAIL: $f differs between plain and gzipped tag directories" >&2; rc=1
+            fi
+        done
+        for f in "$plain"/bedgraph/*.gz; do
+            if ! cmp -s "$f" "$packed/bedgraph/$(basename "$f")"; then
+                echo "  FAIL: $(basename "$f") differs between plain and gzipped tag directories" >&2; rc=1
+            fi
+        done
+        [[ $rc -eq 0 ]] && echo "  ok  gzipped tag directories give the same results"
+    fi
+    rm -rf "$plain" "$packed" "$cfg" "$cfg2"
+    return $rc
+}
+
 # ── per-aligner e2e ───────────────────────────────────────────────────────────
 # run_aligner_e2e PROG
 # Runs a full pipeline end-to-end with a non-default alignment program and
@@ -491,12 +526,16 @@ case "$CMD" in
         run_step "e2e" run_e2e
         run_step "e2e/ratio" run_ratio_e2e
         run_step "e2e/input_control" run_input_control_e2e
+        run_step "e2e/gzip_tagdir" run_gzip_tagdir_e2e
         ;;
     ratio)
         run_step "e2e/ratio" run_ratio_e2e
         ;;
     input-control)
         run_step "e2e/input_control" run_input_control_e2e
+        ;;
+    gzip-tagdir)
+        run_step "e2e/gzip_tagdir" run_gzip_tagdir_e2e
         ;;
     star)
         run_step "e2e/STAR" run_aligner_e2e "STAR"
@@ -517,13 +556,14 @@ case "$CMD" in
         run_step "e2e"         run_e2e
         run_step "e2e/ratio"   run_ratio_e2e
         run_step "e2e/input_control" run_input_control_e2e
+        run_step "e2e/gzip_tagdir" run_gzip_tagdir_e2e
         run_step "e2e/STAR"    run_aligner_e2e "STAR"
         run_step "e2e/bowtie2" run_aligner_e2e "bowtie2"
         run_step "e2e/bwa-mem" run_aligner_e2e "bwa-mem"
         run_step "e2e/hisat2"  run_aligner_e2e "hisat2"
         ;;
     *)
-        echo "Usage: $0 [schema|validate|unit|e2e|ratio|input-control|star|bowtie2|bwa-mem|hisat2|all] [-k]" >&2
+        echo "Usage: $0 [schema|validate|unit|e2e|ratio|input-control|gzip-tagdir|star|bowtie2|bwa-mem|hisat2|all] [-k]" >&2
         exit 1
         ;;
 esac

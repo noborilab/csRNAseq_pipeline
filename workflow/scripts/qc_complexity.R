@@ -63,8 +63,8 @@ organelles <- organelles[nzchar(organelles)]
 out <- data.frame(Sample = sample_id, TSSDistinctFrag = NA_integer_,
                   TSSChao1 = NA_integer_, TSSSaturation = NA_real_)
 
-tags <- list.files(tagdir, pattern = "\\.tags\\.tsv$", full.names = TRUE)
-tags <- tags[!sub("\\.tags\\.tsv$", "", basename(tags)) %in% organelles]
+tags <- list.files(tagdir, pattern = "\\.tags\\.tsv(\\.gz)?$", full.names = TRUE)
+tags <- tags[!sub("\\.tags\\.tsv(\\.gz)?$", "", basename(tags)) %in% organelles]
 if (length(tags)) {
     tss <- read_bed(trimws(snakemake@input[["tss"]]))
     if (nrow(tss)) {
@@ -75,9 +75,12 @@ if (length(tags)) {
         regions <- tempfile(fileext = ".tsv")
         write.table(data.frame(tss$chr, tss$start - 1L, tss$end), regions, sep = "\t",
                     quote = FALSE, row.names = FALSE, col.names = FALSE)
-        counts <- system2("awk", c("-f", shQuote(file.path(snakemake@scriptdir, "complexity.awk")),
-                                   "-v", shQuote(paste0("regions=", regions)), shQuote(tags)),
-                          stdout = TRUE)
+        # The tag files, plain or gzipped (gzip -dcf passes plain ones through), are
+        # streamed in; bash for pipefail, so a decompression error fails the job too.
+        cmd <- paste("set -o pipefail; gzip -dcf", paste(shQuote(tags), collapse = " "),
+                     "| awk -f", shQuote(file.path(snakemake@scriptdir, "complexity.awk")),
+                     "-v", shQuote(paste0("regions=", regions)))
+        counts <- system2("bash", c("-c", shQuote(cmd)), stdout = TRUE)
         unlink(regions)
         status <- attr(counts, "status")
         if (!is.null(status) && status != 0) stop("complexity.awk failed on ", tagdir)

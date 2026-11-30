@@ -13,7 +13,8 @@
 # column per tag directory, so the R scripts parse it exactly as they parsed HOMER's.
 # HOMER's annotation columns, which nothing used, are gone. Rows come out in BED order.
 #
-# Each <chr>.tags.tsv is sorted by position, so one streaming pass per tag directory
+# Each <chr>.tags.tsv (or .tags.tsv.gz, when tag directories are stored compressed) is
+# sorted by position, so one streaming pass per tag directory
 # counts everything while holding only the intervals in memory, and the per-directory
 # columns are pasted together at the end. -j counts that many tag directories at once,
 # each in its own process with its own copy of the intervals. With no tag directories
@@ -56,9 +57,11 @@ awk -F'\t' -v OFS='\t' '{print $6, $2, $4 + 1, $5, ($3 == 1) ? "-" : "+"}' \
 LC_ALL=C sort -t$'\t' -k2,2 -k3,3n -k4,4n -k5,5n "$tmp/regions" > "$tmp/sorted"
 count_dir() {
     # A library with no tags at all has no tag files; it then counts zero everywhere.
+    # gzip -dcf decompresses .gz files and passes plain ones through unchanged.
     local files=()
-    for f in "$1"/*.tags.tsv; do [[ -e "$f" ]] && files+=("$f"); done
-    awk -F'\t' -v regions="$tmp/sorted" '
+    for f in "$1"/*.tags.tsv "$1"/*.tags.tsv.gz; do [[ -e "$f" ]] && files+=("$f"); done
+    if [[ ${#files[@]} -eq 0 ]]; then files=(/dev/null); fi
+    gzip -dcf "${files[@]}" | awk -F'\t' -v regions="$tmp/sorted" '
         BEGIN {
             # Per chromosome and strand, the intervals in start order: start s, end e and
             # the row they report to.
@@ -86,7 +89,7 @@ count_dir() {
                 if (p <= E[k, j]) v[R[k, j]] += $5
         }
         END { for (r = 1; r <= nrow; r++) printf "%.2f\n", v[r] }
-    ' ${files[@]+"${files[@]}"} < /dev/null > "$2"
+    ' > "$2"
 }
 
 # Batches of $jobs rather than a rolling pool, because the bash macOS ships (3.2) has no

@@ -49,6 +49,9 @@ program:
     genome: "tair10"
     tagdir:
       extra_args: ""
+      # Store tag files gzipped (about a sixth of the size); HOMER run by hand on
+      # results/tagdir then needs them unpacked
+      compress: false
     tss:
       size: 100
       ntagthreshold: 3

@@ -6,8 +6,8 @@
 #
 # Reproduces "makeUCSCfile <dir> -style tss -strand <+|-> -raw -color <c>" byte for byte
 # (after decompression) without loading the tag directory into memory. Each
-# <chr>.tags.tsv is already sorted by position, so a single streaming pass sums the tags
-# at each 5' end and writes both strands at once. As in HOMER, a tag at 1-based position
+# <chr>.tags.tsv (or .tags.tsv.gz) is sorted by position, so a single streaming pass sums
+# the tags at each 5' end and writes both strands at once. As in HOMER, a tag at 1-based position
 # p on either strand becomes the interval [p-1, p), every position with tags gets its own
 # line (runs are not merged), values are printed to two decimals, and chromosomes come
 # out in strcmp order under one track line per file.
@@ -30,16 +30,18 @@ fi
 # Chromosome names come from the tags themselves rather than the file names, which HOMER
 # may have sanitised, and are ordered byte-wise as HOMER's strcmp sort orders them.
 files=()
-while IFS=$'\t' read -r _ f; do
-    files+=("$f")
+while IFS=$'\t' read -r chr f; do
+    [[ -n "$chr" ]] && files+=("$f")
 done < <(
-    for f in "$dir"/*.tags.tsv; do
+    for f in "$dir"/*.tags.tsv "$dir"/*.tags.tsv.gz; do
         [[ -s "$f" ]] || continue
-        printf '%s\t%s\n' "$(head -n 1 "$f" | cut -f 2)" "$f"
+        printf '%s\t%s\n' "$({ gzip -dcf "$f" 2> /dev/null || true; } | head -n 1 | cut -f 2)" "$f"
     done | LC_ALL=C sort -t$'\t' -k1,1
 )
+[[ ${#files[@]} -gt 0 ]] || files=(/dev/null)
 
-awk -F'\t' -v n="$name" -v t="$total" \
+# gzip -dcf decompresses .gz tag files and passes plain ones through unchanged.
+gzip -dcf "${files[@]}" | awk -F'\t' -v n="$name" -v t="$total" \
     -v out0="gzip -n > '$2'" -v col0="$3" -v out1="gzip -n > '$4'" -v col1="$5" '
     function header(out, s, c,    label) {
         label = sprintf("%s Total Tags = %.2e, normalized to %.2e %s strand", n, t, 0, s)
@@ -57,10 +59,10 @@ awk -F'\t' -v n="$name" -v t="$total" \
         out[0] = out0; out[1] = out1
         header(out[0], "+", col0); header(out[1], "-", col1)
     }
-    FNR == 1 { flush(0); flush(1) }
     $4 == 0 || $4 == 1 {
         d = $4
-        if (has[d] && $3 != pos[d]) flush(d)
+        # One stream holds every chromosome, so a new chromosome also ends a position.
+        if (has[d] && ($3 != pos[d] || $2 != chr[d])) flush(d)
         chr[d] = $2; pos[d] = $3; val[d] += $5; has[d] = 1
     }
-    END { flush(0); flush(1); close(out[0]); close(out[1]) }' ${files[@]+"${files[@]}"} < /dev/null
+    END { flush(0); flush(1); close(out[0]); close(out[1]) }'

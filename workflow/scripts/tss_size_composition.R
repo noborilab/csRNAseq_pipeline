@@ -90,14 +90,17 @@ ord <- order(tss$chr, tss$strand, tss$start)
 write.table(data.frame(ord, tss$chr[ord], ifelse(tss$strand[ord] == "-", 1L, 0L),
                        tss$start[ord] - 1L, tss$end[ord]),
             regions, sep = "\t", quote = FALSE, row.names = FALSE, col.names = FALSE)
-files <- list.files(tagdir, pattern = "\\.tags\\.tsv$", full.names = TRUE)
+files <- list.files(tagdir, pattern = "\\.tags\\.tsv(\\.gz)?$", full.names = TRUE)
 files <- files[file.size(files) > 0]
-status <- system2("awk", c("-f", shQuote(file.path(snakemake@scriptdir, "size_composition.awk")),
-                           "-v", shQuote(paste0("regions=", regions)),
-                           "-v", shQuote(paste0("srna=", paste(srna_sizes, collapse = " "))),
-                           "-v", shQuote(paste0("top_max=", if (want_top) top_max else 0L)),
-                           shQuote(files)),
-                  stdout = sums, stdin = "/dev/null")
+if (!length(files)) files <- "/dev/null"
+# The tag files, plain or gzipped (gzip -dcf passes plain ones through), are streamed in;
+# bash for pipefail, so a decompression error fails the job too.
+cmd <- paste("set -o pipefail; gzip -dcf", paste(shQuote(files), collapse = " "),
+             "| awk -f", shQuote(file.path(snakemake@scriptdir, "size_composition.awk")),
+             "-v", shQuote(paste0("regions=", regions)),
+             "-v", shQuote(paste0("srna=", paste(srna_sizes, collapse = " "))),
+             "-v", shQuote(paste0("top_max=", if (want_top) top_max else 0L)))
+status <- system2("bash", c("-c", shQuote(cmd)), stdout = sums)
 if (status != 0) stop("size_composition.awk failed on ", tagdir)
 
 reads <- numeric(n_tss)

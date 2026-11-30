@@ -236,6 +236,15 @@ properties:
                   Extra arguments passed to bam2td (e.g. -mapq, -tbp). Only bam2td's
                   own import options are accepted; HOMER makeTagDirectory options such
                   as -checkGC make bam2td stop with an error.
+              compress:
+                type: boolean
+                default: false
+                description: >
+                  Store the tag files gzipped (<chr>.tags.tsv.gz), about a sixth of the
+                  size. Every step reads them directly except HOMER's TSS calling, which
+                  gets an unpacked copy for the length of the job. Off by default
+                  because HOMER commands run by hand on results/tagdir need plain
+                  files.
           tss:
             type: object
             properties:

@@ -2,7 +2,7 @@
 # pass. Called by qc_complexity.R, which turns them into TSSDistinctFrag, TSSChao1 and
 # TSSSaturation.
 #
-#   awk -f complexity.awk -v regions=<file> <tag directory>/*.tags.tsv
+#   gzip -dcf <tag directory>/*.tags.tsv* | awk -f complexity.awk -v regions=<file>
 #
 # <file> lists the TSS intervals of either strand, since a fragment counts whatever its
 # strand: chromosome, BED start and end, sorted by chromosome and start. A tag at 1-based
