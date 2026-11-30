@@ -101,17 +101,17 @@ covers each of them properly.
 | `align` | Alignment with bwa-aln, bwa-mem, STAR, bowtie2 or hisat2, then MAPQ and length filtering. Counts the unfiltered alignment on the way past into `qc/{sample}.aln.raw.txt`. |
 | `make_tagdir` | Tag directory from the BAM, with bam2td. |
 | `find_tss_initial` | Per-library TSS calling with HOMER, using the paired input library as background. Runs on input libraries too, whose calls are used for QC and small-RNA masking. |
-| `make_raw_bedgraph` | Strand-separated raw bedGraphs, with HOMER `makeUCSCfile`. |
+| `make_raw_bedgraph` | Strand-separated raw 5′-end bedGraphs, streamed from the tag directory by `scripts/tags_to_bedgraph.sh`. |
 | `gather_stats` | Read counts, organellar counts, read-length summary and tag frequencies from the tag directories, plus the alignment loss from the per-library summaries. |
 | `merge_initial_tss` | Strand-aware merge of the per-library TSS BEDs, dropping chromosomes absent from `chrom_sizes`. |
-| `quantify_initial_{cs,in}_tss` | HOMER quantification of the merged sets in every library. |
+| `quantify_initial_{cs,in}_tss` | Quantification of the merged sets in every library, by `scripts/count_tags.sh`. |
 | `qc_initial_tss` | The initial QC table, and the `Status` gates that can change the run. |
 | `collect_consensus_tss` | The consensus set, requiring detection in `tss_min_reps` replicates. Narrow TSSs are padded, overlapping ones split, and those over miRNA or pre-tRNA loci removed. |
-| `quantify_final_tss` | HOMER quantification of the consensus set in the csRNA libraries. |
+| `quantify_final_tss` | Quantification of the consensus set in the csRNA libraries. |
 | `tss_size_composition_library`, `tss_size_composition` | Per-cluster read-length composition, one job per library, joined into `tss.consensus.sizes.txt`. Reads nothing while both size filters are off. |
 | `normalize_tss_quantification` | CPM, size-composition and optional depth-normalized csRNA/input filters, then edgeR TMMwsp normalization. Writes `tss.final.bed`. Every filter defaults to a no-op. |
 | `quantify_consensus_in_tss` | Quantifies the same consensus coordinates in input libraries when the ratio screen is enabled. |
-| `quantify_final_in_tss` | HOMER quantification of `tss.final.bed` in the input libraries. |
+| `quantify_final_in_tss` | Quantification of `tss.final.bed` in the input libraries. |
 | `qc_five_prime`, `qc_complexity` | Per-library 5′-end precision and library complexity, feeding the final QC table. |
 | `qc_final_tss` | The final QC table, re-derived from `tss.final.bed` rather than copied from the initial one. |
 | `generate_normalized_bw` | Raw bedGraphs scaled using the TMMwsp-adjusted library sizes of retained TSSs, with input-called regions optionally masked. |
@@ -146,10 +146,10 @@ use suitable external controls for global shifts. See [normalization details](do
 ## Reproducibility
 
 With the same software, references, configuration and inputs, result tables are
-ordered deterministically. This is distinct from reproducing the software environment. Everything HOMER produces is sorted on a
-coordinate key on the way out of the rule that makes it, because `annotatePeaks.pl` and
-`findcsRNATSS.pl` both emit rows in the order their threads finish, and `makeUCSCfile` is
-given an explicit `-color` because it picks a random one otherwise.
+ordered deterministically. This is distinct from reproducing the software environment. Every table is sorted on a
+coordinate key on the way out of the rule that makes it, because `findcsRNATSS.pl` emits
+rows in the order its threads finish, and the bedGraphs are gzipped without a name or
+timestamp in the header, so they are byte-identical between runs.
 
 Four things still differ between two runs, none of them a result: the `*.benchmark.txt`
 wall-clock records, the tool logs, `run_info.txt`, which is meant to be unique per run,

@@ -316,16 +316,6 @@ def control_tagdir(s):
     return OUTPUT_DIR + "/tagdir/" + m if m else None
 
 
-# What an annotatePeaks quantification over no input libraries is written as: HOMER's own
-# leading columns and no " Tag Count" columns, so the R scripts read zero libraries out of
-# it through the same path they read real tables, and every input-derived number for an
-# unpaired library comes out NA. annotatePeaks itself cannot do this, since -d with no tag
-# directory after it is an error. Escaped for printf.
-NO_LIBRARIES_TABLE = "\\t".join(
-    ["PeakID", "Chr", "Start", "End", "Strand", "Peak Score", "Focus Ratio/Region Size"]
-)
-
-
 # Validate tss_min_reps: a value above the maximum replicate count would yield
 # an empty consensus set; a value above the minimum silently drops conditions.
 # Counted over the libraries that are called, since only those enter the consensus.
@@ -812,7 +802,7 @@ rule find_tss_initial:
                     && mv {output.stats}.tmp {output.stats}
             fi
             # findcsRNATSS is threaded as well, so its tables come out in a different row
-            # order on every run. Sorted here, before pos2bed reads tss.txt, so the BED
+            # order on every run. Sorted here, before pos2bed.awk reads tss.txt, so the BED
             # inherits the order instead of needing a pass of its own. alltss.txt is not a
             # declared output and is sorted for the same reason anyway: nothing a run
             # writes should differ between two runs on the same data.
@@ -824,7 +814,7 @@ rule find_tss_initial:
                 fi
             done
             if [[ -f {output.tss} ]]; then
-                pos2bed.pl -o {output.bed} {output.tss} 2>> {log}
+                awk -f {workflow.basedir}/scripts/pos2bed.awk {output.tss} > {output.bed}
             else
                 # Keep going so one bad library does not stall the run, but say so loudly:
                 # an empty BED silently drops this library from the consensus union, and
@@ -848,21 +838,17 @@ rule make_raw_bedgraph:
     benchmark:
         OUTPUT_DIR + "/qc/{sample}.bedgraph.benchmark.txt",
     resources:
-        mem_mb=2000,
-    params:
-        pos=OUTPUT_DIR + "/bedgraph/{sample}.raw.pos.bedGraph",
-        neg=OUTPUT_DIR + "/bedgraph/{sample}.raw.neg.bedGraph",
+        # Streams the tag files, so memory does not grow with the library.
+        mem_mb=500,
     shell:
-        # -color, because makeUCSCfile picks a random rgb triple for the track line
-        # otherwise, and that one line was the only thing that differed between two runs
-        # of this rule on the same data. Blue for the forward strand and red for the
-        # reverse is the usual reading of a stranded pair; the value carries no meaning
-        # beyond how the track draws in a browser.
+        # tags_to_bedgraph.sh writes what "makeUCSCfile -style tss -raw" wrote, both strands
+        # in one pass. The colours are fixed because makeUCSCfile picked a random rgb
+        # triple for the track line otherwise; blue for the forward strand and red for the
+        # reverse is the usual reading of a stranded pair, and carries no meaning beyond
+        # how the track draws in a browser.
         """
-            makeUCSCfile {input} -style tss -strand + -raw -color 0,102,204 \
-                -o {params.pos} > {log} 2>&1
-            makeUCSCfile {input} -style tss -strand - -raw -color 204,51,0 \
-                -o {params.neg} >> {log} 2>&1
+            bash {workflow.basedir}/scripts/tags_to_bedgraph.sh {input} \
+                {output.pos} 0,102,204 {output.neg} 204,51,0 > {log} 2>&1
         """
 
 
@@ -977,8 +963,6 @@ rule quantify_initial_cs_tss:
             (OUTPUT_DIR + "/tagdir/") + s
             for s in sampletab["id"][sampletab["sample_type"] == "input"]
         ),
-    shadow:
-        "minimal"
     output:
         cs=OUTPUT_DIR + "/tss_merged/all_cs.tss_merged_quant_cs.txt",
         inp=OUTPUT_DIR + "/tss_merged/all_cs.tss_merged_quant_in.txt",
@@ -986,31 +970,22 @@ rule quantify_initial_cs_tss:
         OUTPUT_DIR + "/qc/quantify_cs_tss.log",
     benchmark:
         OUTPUT_DIR + "/qc/quantify_cs_tss.benchmark.txt",
+    threads: 4
     resources:
-        mem_mb=4000,
-    params:
-        genome=config["program"]["homer"]["genome"],
-        no_libraries=NO_LIBRARIES_TABLE,
+        # count_tags.sh holds only the intervals, once per library counted at a time.
+        mem_mb=1000,
     shell:
-        # Sorted on the way out: annotatePeaks emits its rows in the order its threads
-        # finish, so these tables came out shuffled between two runs on the same data,
-        # which is what moved the Initial replicate correlation in the last bit of a
-        # double. Coordinate order also matches all_*.tss_merged.bed, which merge_tss.sh
-        # already sorts.
+        # count_tags.sh counts what "annotatePeaks.pl -strand + -fragLength 1 -raw" counted,
+        # one tag directory per thread. Sorted on the way out into the coordinate order
+        # every quantification table here uses, which also matches all_*.tss_merged.bed.
+        # With no input libraries the input table has the region columns only, so every
+        # input-derived number for an unpaired library comes out NA.
         """
-            annotatePeaks.pl {input.tss} {params.genome} \
-                -strand + -fragLength 1 -raw -d {input.cs} \
-                > {output.cs}.homer 2> {log}
-            bash {workflow.basedir}/scripts/sort_table.sh {output.cs}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output.cs}
-            if [[ -n "{input.inp}" ]]; then
-                annotatePeaks.pl {input.tss} {params.genome} \
-                    -strand + -fragLength 1 -raw -d {input.inp} \
-                    > {output.inp}.homer 2>> {log}
-                bash {workflow.basedir}/scripts/sort_table.sh {output.inp}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output.inp}
-            else
-                printf '{params.no_libraries}\\n' > {output.inp}
-            fi
-            rm -f {output.cs}.homer {output.inp}.homer
+            bash {workflow.basedir}/scripts/count_tags.sh -j {threads} {input.tss} {output.cs}.unsorted {input.cs} 2> {log}
+            bash {workflow.basedir}/scripts/sort_table.sh {output.cs}.unsorted -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output.cs}
+            bash {workflow.basedir}/scripts/count_tags.sh -j {threads} {input.tss} {output.inp}.unsorted {input.inp} 2>> {log}
+            bash {workflow.basedir}/scripts/sort_table.sh {output.inp}.unsorted -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output.inp}
+            rm -f {output.cs}.unsorted {output.inp}.unsorted
         """
 
 
@@ -1027,8 +1002,6 @@ rule quantify_initial_in_tss:
             (OUTPUT_DIR + "/tagdir/") + s
             for s in sampletab["id"][sampletab["sample_type"] == "input"]
         ),
-    shadow:
-        "minimal"
     output:
         cs=OUTPUT_DIR + "/tss_merged/all_in.tss_merged_quant_cs.txt",
         inp=OUTPUT_DIR + "/tss_merged/all_in.tss_merged_quant_in.txt",
@@ -1036,31 +1009,22 @@ rule quantify_initial_in_tss:
         OUTPUT_DIR + "/qc/quantify_in_tss.log",
     benchmark:
         OUTPUT_DIR + "/qc/quantify_in_tss.benchmark.txt",
+    threads: 4
     resources:
-        mem_mb=4000,
-    params:
-        genome=config["program"]["homer"]["genome"],
-        no_libraries=NO_LIBRARIES_TABLE,
+        # count_tags.sh holds only the intervals, once per library counted at a time.
+        mem_mb=1000,
     shell:
-        # Sorted on the way out: annotatePeaks emits its rows in the order its threads
-        # finish, so these tables came out shuffled between two runs on the same data,
-        # which is what moved the Initial replicate correlation in the last bit of a
-        # double. Coordinate order also matches all_*.tss_merged.bed, which merge_tss.sh
-        # already sorts.
+        # count_tags.sh counts what "annotatePeaks.pl -strand + -fragLength 1 -raw" counted,
+        # one tag directory per thread. Sorted on the way out into the coordinate order
+        # every quantification table here uses, which also matches all_*.tss_merged.bed.
+        # With no input libraries the input table has the region columns only, so every
+        # input-derived number for an unpaired library comes out NA.
         """
-            annotatePeaks.pl {input.tss} {params.genome} \
-                -strand + -fragLength 1 -raw -d {input.cs} \
-                > {output.cs}.homer 2> {log}
-            bash {workflow.basedir}/scripts/sort_table.sh {output.cs}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output.cs}
-            if [[ -n "{input.inp}" ]]; then
-                annotatePeaks.pl {input.tss} {params.genome} \
-                    -strand + -fragLength 1 -raw -d {input.inp} \
-                    > {output.inp}.homer 2>> {log}
-                bash {workflow.basedir}/scripts/sort_table.sh {output.inp}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output.inp}
-            else
-                printf '{params.no_libraries}\\n' > {output.inp}
-            fi
-            rm -f {output.cs}.homer {output.inp}.homer
+            bash {workflow.basedir}/scripts/count_tags.sh -j {threads} {input.tss} {output.cs}.unsorted {input.cs} 2> {log}
+            bash {workflow.basedir}/scripts/sort_table.sh {output.cs}.unsorted -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output.cs}
+            bash {workflow.basedir}/scripts/count_tags.sh -j {threads} {input.tss} {output.inp}.unsorted {input.inp} 2>> {log}
+            bash {workflow.basedir}/scripts/sort_table.sh {output.inp}.unsorted -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output.inp}
+            rm -f {output.cs}.unsorted {output.inp}.unsorted
         """
 
 
@@ -1149,20 +1113,17 @@ rule quantify_final_tss:
         OUTPUT_DIR + "/qc/quantify_final_tss.log",
     benchmark:
         OUTPUT_DIR + "/qc/quantify_final_tss.benchmark.txt",
+    threads: 4
     resources:
-        mem_mb=4000,
-    params:
-        genome=config["program"]["homer"]["genome"],
+        mem_mb=1000,
     shell:
         # Sorted for the same reason as the initial quantification, and into the same
         # order normalize_tss_quantification.R puts its own outputs in, so this table and
         # tss.final.raw.txt can be read side by side.
         """
-            annotatePeaks.pl {input.tss} {params.genome} \
-                -strand + -fragLength 1 -raw -d {input.td} \
-                > {output}.homer 2> {log}
-            bash {workflow.basedir}/scripts/sort_table.sh {output}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output}
-            rm -f {output}.homer
+            bash {workflow.basedir}/scripts/count_tags.sh -j {threads} {input.tss} {output}.unsorted {input.td} 2> {log}
+            bash {workflow.basedir}/scripts/sort_table.sh {output}.unsorted -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output}
+            rm -f {output}.unsorted
         """
 
 
@@ -1289,19 +1250,16 @@ rule quantify_consensus_in_tss:
         OUTPUT_DIR + "/qc/quantify_consensus_in_tss.log",
     benchmark:
         OUTPUT_DIR + "/qc/quantify_consensus_in_tss.benchmark.txt",
+    threads: 4
     resources:
-        mem_mb=4000,
-    params:
-        genome=config["program"]["homer"]["genome"],
+        mem_mb=1000,
     shell:
-        # Sorted like every other annotatePeaks table here, which also puts it in the
+        # Sorted like every other quantification table here, which also puts it in the
         # same order as the consensus csRNA quantification.
         """
-            annotatePeaks.pl {input.tss} {params.genome} \
-                -strand + -fragLength 1 -raw -d {input.td} \
-                > {output}.homer 2> {log}
-            bash {workflow.basedir}/scripts/sort_table.sh {output}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output}
-            rm -f {output}.homer
+            bash {workflow.basedir}/scripts/count_tags.sh -j {threads} {input.tss} {output}.unsorted {input.td} 2> {log}
+            bash {workflow.basedir}/scripts/sort_table.sh {output}.unsorted -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output}
+            rm -f {output}.unsorted
         """
 
 
@@ -1320,25 +1278,16 @@ rule quantify_final_in_tss:
         OUTPUT_DIR + "/qc/quantify_final_in_tss.log",
     benchmark:
         OUTPUT_DIR + "/qc/quantify_final_in_tss.benchmark.txt",
+    threads: 4
     resources:
-        mem_mb=4000,
-    params:
-        genome=config["program"]["homer"]["genome"],
-        no_libraries=NO_LIBRARIES_TABLE,
+        mem_mb=1000,
     shell:
-        # Sorted like every other annotatePeaks table here, which also puts it in the
+        # Sorted like every other quantification table here, which also puts it in the
         # same order as tss.final.raw.txt and tss.final.bed.
         """
-            if [[ -n "{input.td}" ]]; then
-                annotatePeaks.pl {input.tss} {params.genome} \
-                    -strand + -fragLength 1 -raw -d {input.td} \
-                    > {output}.homer 2> {log}
-                bash {workflow.basedir}/scripts/sort_table.sh {output}.homer -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output}
-            else
-                printf '{params.no_libraries}\\n' > {output}
-                : > {log}
-            fi
-            rm -f {output}.homer
+            bash {workflow.basedir}/scripts/count_tags.sh -j {threads} {input.tss} {output}.unsorted {input.td} 2> {log}
+            bash {workflow.basedir}/scripts/sort_table.sh {output}.unsorted -k2,2 -k3,3n -k4,4n -k5,5 -k1,1 > {output}
+            rm -f {output}.unsorted
         """
 
 

@@ -6,7 +6,7 @@
 # Intervals on the same chromosome and strand that overlap or touch (one ending where the
 # next starts) are merged into one, which is what "bedtools merge -s" does and what this
 # replaces, so that bedtools is not a dependency for this one step. Header, track and
-# browser lines are skipped, as bedtools skips them; the per-library BEDs pos2bed.pl writes
+# browser lines are skipped, as bedtools skips them; the per-library BEDs pos2bed.awk writes
 # open with a "#tssClusterID" header.
 #
 # The output is in coordinate order, then end and strand to break ties, so the TSS_<n>

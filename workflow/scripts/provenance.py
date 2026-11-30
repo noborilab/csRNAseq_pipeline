@@ -71,7 +71,7 @@ def reference_paths(config):
 def collect(config, repo):
     tools = ("bwa", "STAR", "bowtie2", "hisat2", "samtools", "pigz",
              "bfqutils", "bam2td", config["program"]["homer"]["tss"].get("program", "findcsRNATSS.pl"),
-             "findPeaks", "annotatePeaks.pl", "makeTagDirectory", "makeUCSCfile")
+             "findPeaks", "annotatePeaks.pl", "makeTagDirectory")
     executables = {name: fingerprint(shutil.which(name)) if shutil.which(name)
                    else {"error": "not on PATH"} for name in tools}
     python_packages = sorted({(d.metadata["Name"], d.version)

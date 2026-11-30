@@ -96,7 +96,7 @@ for i in "$@"; do
     awk -F'\t' '$1 == 0 && NF >= 2 && $2 != "" {print $2; found = 1; exit}
         END {if (!found) print "NA"}' "$OUT_PREFIX/$i/tagFreq.txt" | tr -d '\n' >> "$OUT"
     printf "\t" >> "$OUT"
-    # Sum raw read counts on each strand from the bedGraphs. makeUCSCfile -raw writes
+    # Sum raw read counts on each strand from the bedGraphs. tags_to_bedgraph.sh writes
     # positive values on both strands, so no sign handling is needed here; the negative
     # values are introduced later, in generate_normalized_bw.R, for display only. Each
     # bedGraph interval contributes value * (end - start) reads.

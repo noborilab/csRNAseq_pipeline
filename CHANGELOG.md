@@ -25,7 +25,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Snakemake's default code rerun trigger will redo TSS calling and every step after it
   in an existing results directory, although HOMER receives the same command for paired
   libraries. Pass `--rerun-triggers mtime` to process only new or changed samples.
-
+- HOMER's quantification, raw bedGraph and TSS BED conversion steps are replaced by
+  streaming scripts that hold only the regions in memory, not the tag directory, the
+  genome or its annotation:
+  - Quantification (`annotatePeaks.pl -raw`, seven calls) is `scripts/count_tags.sh`,
+    which counts one tag directory per thread. Counts match annotatePeaks exactly on
+    the Arabidopsis test panel, at 4-17 MB of memory instead of about 390 MB. The
+    tables keep the ID, coordinate and per-library count columns the pipeline reads and
+    drop HOMER's annotation columns, so `tss.consensus.homer.raw.txt` no longer carries
+    the nearest-gene annotation an installed HOMER genome added to it.
+  - Raw bedGraphs (`makeUCSCfile -style tss -raw`) are `scripts/tags_to_bedgraph.sh`,
+    one pass for both strands at constant memory. The decompressed files are identical
+    to makeUCSCfile's, and the gzip files are now byte-identical between runs.
+  - `pos2bed.pl` is `scripts/pos2bed.awk`, with identical output.
 ### Removed
 - bedtools is no longer a dependency. Its only use, the strand-aware merge in
   `merge_initial_tss`, is now `workflow/scripts/merge_tss.sh` (sort and awk), which
