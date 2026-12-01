@@ -105,6 +105,7 @@ covers each of them properly.
 | `filtering / tss_min_reps` | Replicates a TSS must appear in to enter the consensus set | 1 |
 | `filtering / tss_merge`, `tss_merge_distance` | Merge the libraries' calls on their summits (calls whose summits lie within the distance form one TSS) or as the union of overlapping windows | `summit`, 25 |
 | `filtering / tss_sensitive_min_reps` | Replicates needed by a consensus TSS that only csrnatss's sensitive calls support | 2 |
+| `annotation / enable`, `gff3`, `te_id_pattern`, `te_gene_biotype` | Annotate the final TSSs (needs the GTF), optionally with gene symbols and transposable elements from a GFF3 | `false` |
 | `filtering / tss_min_cpm`, `tss_min_samples` | CPM filter applied before TMMwsp normalization | 0, 1 |
 | `filtering / tss_srna_sizes` | Read lengths to treat as uncapped small RNA, dropping clusters dominated by them | `[]` |
 | `filtering / tss_max_top_sizes_fraction` | Drops clusters concentrated in their own commonest read lengths, catching contaminants no size list names | 1, disabled |
@@ -134,6 +135,7 @@ covers each of them properly.
 | `qc_five_prime`, `qc_complexity` | Per-library 5′-end precision and library complexity, feeding the final QC table. |
 | `qc_final_tss` | The final QC table, re-derived from `tss.final.bed` rather than copied from the initial one. |
 | `generate_normalized_bw` | Raw bedGraphs scaled using the TMMwsp-adjusted library sizes of retained TSSs, with input-called regions optionally masked. |
+| `install_tssutils`, `tss_shape`, `annotate_tss` | With `annotation / enable` and a GTF: installs the vendored tssUtils, measures each final TSS's shape in every library with `csrnatss shape`, and annotates the final TSSs with tssUtils. |
 | `run_info` | Provenance: pipeline version and commit, resolved config, reference/index and executable hashes, and installed Python, R and conda package versions. |
 
 ## Output
@@ -155,6 +157,10 @@ files under `qc/`.
 | `qc_final_{cs,in}.txt` | Per-library QC on the filtered set. |
 | `qc/qc_initial_{cs,in}.txt` | Per-library QC on the merged initial set, and the source of the `Status` that gates the consensus. |
 | `run_info.txt` | Provenance for the run. |
+| `annotation/tss.final.anno.txt` | With `annotation / enable`: each final TSS's class (`pcTSS`, `ncTSS`, `teTSS`), location relative to the nearest feature, the feature and its symbol, divergent partner, and CPM in every library. |
+| `annotation/bidir.ncTSS.bed`, `bidir.filt.minimal.bed`, `bidir.filt.minimal_strict.bed` | Bidirectional non-coding TSS regions, and their narrow inner-peak versions (all, and 100 to 600 bp wide). |
+| `annotation/tss.final.thick_{max,median}[.size1].bed`, `annotation/bed_thick/{sample}.tss.thick_{q1_q9,q2_q8,q5}.bed` | Thick BEDs: the cross-library peak (the library with the highest peak, or the median peak position), and per library the 10 to 90, 20 to 80 percentile and median spans of TSSs at `annotation / thick_min_cpm` or more. |
+| `annotation/tss.final.{shannon,simpson}.txt`, `annotation/tss.shape.txt` | Per-library Shannon entropy and Simpson diversity of each TSS, and the full shape and read-feature table from `csrnatss shape`. |
 
 The bigWig multiplier is `1e6 / (TMMwsp factor × sum of retained TSS counts)`.
 Changing the retained catalogue can therefore change track scale even at unchanged loci.

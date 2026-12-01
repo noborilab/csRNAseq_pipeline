@@ -132,3 +132,18 @@ qc:
   snrnas: ""
   min_cs_frip: 0.9
   min_pct_nuclear: 90
+
+# Annotation of the final TSSs in results/annotation, when enabled and
+# program/homer/tss/gtf is set: TSS classes and nearest features, bidirectional
+# regions, thick BEDs and shape tables. Needs GenomicFeatures and txdbmaker in the R
+# environment. The GFF3 (optional) adds gene symbols and transposable elements; the
+# TE settings below are TAIR's.
+annotation:
+  enable: false
+  gff3: ""
+  te_id_pattern: ""     # e.g. "^AT[1-5CM]TE[0-9]+$"
+  te_gene_biotype: ""   # e.g. "other" (TAIR12)
+  promoter_distance: 200
+  divergent_distance: 500
+  bidir_strict_width: [100, 600]
+  thick_min_cpm: 1

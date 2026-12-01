@@ -34,6 +34,10 @@ dependencies:
   - bioconductor-genomicranges =1.58.0 # pulled in by rtracklayer; listed explicitly
   - bioconductor-iranges =2.40.0       # pulled in by GenomicRanges; listed explicitly
   - r-readr =2.1.5                   # fast TSV reading
+  - bioconductor-genomicfeatures # annotation (tssUtils), with annotation/enable
+  - bioconductor-txdbmaker       # building the transcript database from the GTF
+  - bioconductor-annotationdbi
+  - r-matrixstats
 
   # ── Test suite ──────────────────────────────────────────────────────────────
   - pytest >=7.0                    # schema tests (tests/schema/test_schemas.py)

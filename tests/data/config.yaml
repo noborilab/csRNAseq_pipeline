@@ -62,6 +62,10 @@ files:
   output_dir: "PLACEHOLDER_SET_BY_RUNNER"
   intermediate_dir: "PLACEHOLDER_SET_BY_RUNNER"
 
+# On in the tests, so every run with a GTF (e2e -gtf and csrnatss) also annotates.
+annotation:
+  enable: true
+
 qc:
   organelle_chroms: []
   mirnas: "tests/data/mirnas.bed"

@@ -1,0 +1,6 @@
+tool	tssUtils
+upstream	https://github.com/noborilab/tssUtils
+ref	v0.2.2
+commit	996e2df58f7551f9a6bab148d7a1c996b3bc0632
+version	v0.2.2
+kept	DESCRIPTION NAMESPACE LICENSE.md R

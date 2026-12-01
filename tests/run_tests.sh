@@ -404,6 +404,7 @@ run_e2e() {
         2>&1
     python tests/e2e/assertions.py "$tmp3" --skip-golden
     python tests/e2e/check_annotation_wiring.py "$tmp3"
+    python tests/e2e/check_annotation.py "$tmp3"
 }
 
 run_ratio_e2e() {
@@ -480,7 +481,8 @@ run_csrnatss_e2e() {
         snakemake --cores 4 -s workflow/Snakefile --configfile "$cfg" 2>&1 || {
             rm -rf "$tmp" "$cfg"; return 1; }
         python tests/e2e/assertions.py "$tmp" --skip-golden && \
-            python tests/e2e/check_csrnatss.py "$mode" "$tmp" || {
+            python tests/e2e/check_csrnatss.py "$mode" "$tmp" && \
+            python tests/e2e/check_annotation.py "$tmp" || {
             rm -rf "$tmp" "$cfg"; return 1; }
         rm -rf "$tmp" "$cfg"
     done

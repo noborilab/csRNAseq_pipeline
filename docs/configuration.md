@@ -235,6 +235,31 @@ TSSs more than 50 bp apart against 91; with `tss_min_reps: 2` the counts were 45
 200 bp gain more from it. Switching between the two changes an existing project's
 consensus set and everything quantified from it.
 
+## `annotation`
+
+Off by default. With `enable: true` and a GTF (`program / homer / tss / gtf`), three rules
+annotate the final TSSs into `<output_dir>/annotation`. `install_tssutils` installs the
+copy of [tssUtils](https://github.com/noborilab/tssUtils) vendored in `workflow/tools`
+into the intermediate directory; it needs GenomicFeatures and txdbmaker, which the
+environment files list. `tss_shape` runs `csrnatss shape` (built like the other
+vendored tools) on the final TSSs in every csRNA library, scoring each library as its
+normalized bigWig holds it, which gives the thick BEDs and the entropy and diversity
+tables. `annotate_tss` classes each TSS with tssUtils' `annotateTSS` against the GTF's
+transcripts and 5′ UTRs, and finds the bidirectional non-coding regions and their
+narrow inner-peak versions.
+
+`gff3` adds gene symbols from the `Name` attribute; with `te_id_pattern` (a regular
+expression for transposable element copy IDs, `^AT[1-5CM]TE[0-9]+$` for TAIR) TSSs at
+TE copies become `teTSS`, and `te_gene_biotype` (`other` in TAIR12) does the same for TE
+genes. `promoter_distance` (200 bp) and `divergent_distance` (500 bp) set the promoter
+window and the pairing of opposite-strand TSSs, `bidir_strict_width` the widths kept in
+`bidir.filt.minimal_strict.bed`, and `thick_min_cpm` the CPM a TSS needs in a library for
+that library's thick BEDs. With these settings on the six Arabidopsis shoot libraries the
+annotation table, the bidirectional BEDs and the thick BEDs were identical to those the
+project's own annotation script wrote, and the entropy and diversity values agreed to
+within 1e-14. Enhancers, TSS-enhancer correlations and spreadsheet copies are left to
+downstream analysis.
+
 ## `qc / min_log2_fold`
 
 The lowest enrichment threshold a library's TSS calling may use before the library fails

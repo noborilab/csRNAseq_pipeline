@@ -190,6 +190,20 @@ else:
 # windows.
 TSS_MERGE = config["filtering"].get("tss_merge", "summit")
 
+# Annotation of the final TSSs (rules tss_shape and annotate_tss): classes and nearest
+# features from the GTF with the vendored tssUtils, bidirectional regions, and thick BEDs
+# and shape tables from csrnatss shape. Off by default; with annotation/enable it runs
+# whenever there is a GTF.
+ANNO = config.get("annotation", {}) or {}
+ANNOTATE = bool(ANNO.get("enable", False)) and bool(TSS_GTF)
+ANNO_DIR = OUTPUT_DIR + "/annotation"
+ANNO_GFF3 = (ANNO.get("gff3") or "").strip()
+if ANNOTATE and ANNO_GFF3 and not os.path.isfile(ANNO_GFF3):
+    sys.exit(f"ERROR: annotation/gff3 does not exist: {ANNO_GFF3!r}")
+# A FASTA for the initiator features in tss.shape.txt, whichever caller ran
+_fa = [str(config["program"]["homer"].get("genome") or ""), str(config.get("genome_fasta") or "")]
+SHAPE_GENOME = next((g for g in _fa if g and os.path.isfile(g)), "")
+
 
 # QC gates are resolved here and handed to the two QC rules as params, never read from
 # snakemake@config inside the scripts. A config value reached that way is invisible to
@@ -437,6 +451,11 @@ FINAL_TARGETS = (
     ]
     + expand(OUTPUT_DIR + "/bw/{sample_cs}.rpm.{strand}.bw",
              sample_cs=CS_IDS, strand=["pos", "neg"])
+    + (
+        [ANNO_DIR + "/tss.final.anno.txt", ANNO_DIR + "/bed_thick"]
+        if ANNOTATE
+        else []
+    )
     if CALLING
     else []
 )
@@ -1325,6 +1344,117 @@ rule normalize_tss_quantification:
         called_ids=" ".join(CALL_CS_IDS),
     script:
         "scripts/normalize_tss_quantification.R"
+
+
+rule install_tssutils:
+    message:
+        "Installing vendored tssUtils"
+    input:
+        lambda wildcards: sorted(
+            str(p) for p in (TOOLS_SRC / "tssUtils").rglob("*") if p.is_file()
+        ),
+    output:
+        directory(TOOLS_DIR + "/R/tssUtils"),
+    log:
+        OUTPUT_DIR + "/qc/install_tssUtils.log",
+    params:
+        src=str(TOOLS_SRC / "tssUtils"),
+        lib=TOOLS_DIR + "/R",
+    shell:
+        # From a copy, so a read-only checkout installs as well as a writable one.
+        """
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            cp -R {params.src:q} "$tmp/tssUtils"
+            mkdir -p {params.lib:q}
+            R CMD INSTALL --no-docs --no-multiarch -l {params.lib:q} "$tmp/tssUtils" > {log:q} 2>&1
+        """
+
+
+rule tss_shape:
+    message:
+        "Measuring the shape of the final TSSs in every csRNA library"
+    input:
+        bed=OUTPUT_DIR + "/tss.final.bed",
+        normfactors=OUTPUT_DIR + "/norm_factors.txt",
+        cpm=OUTPUT_DIR + "/tss.final.cpm.txt",
+        td=expand(OUTPUT_DIR + "/tagdir/{sample_cs}", sample_cs=CS_IDS),
+        csrnatss=tool_input("csrnatss"),
+    output:
+        shape=ANNO_DIR + "/tss.shape.txt",
+        thick=expand(
+            ANNO_DIR + "/tss.final.thick_{t}.bed",
+            t=["max", "max.size1", "median", "median.size1"],
+        ),
+        per_library=directory(ANNO_DIR + "/bed_thick"),
+    log:
+        OUTPUT_DIR + "/qc/tss_shape.log",
+    benchmark:
+        OUTPUT_DIR + "/qc/tss_shape.benchmark.txt",
+    threads: 4
+    resources:
+        mem_mb=2000,
+    params:
+        csrnatss=tool_cmd("csrnatss"),
+        min_cpm=ANNO.get("thick_min_cpm", 1),
+        genome=f"-genome {SHAPE_GENOME}" if SHAPE_GENOME else "",
+        tmp=ANNO_DIR + "/shape_tmp",
+        anno_dir=ANNO_DIR,
+    shell:
+        # csrnatss shape reads the tag directories (plain or gzipped) and scores each
+        # library as its normalized bigWig holds it, so the thick BEDs are those tssUtils
+        # makes from the bigWigs. Per-library BEDs are kept for TSSs at or above
+        # annotation/thick_min_cpm in that library.
+        """
+            rm -rf {params.tmp:q} {output.per_library:q}
+            mkdir -p {params.tmp:q} {output.per_library:q}
+            {params.csrnatss} shape {input.td} -regions {input.bed} \
+                -normFactors {input.normfactors} -cpm {input.cpm} -minCPM {params.min_cpm} \
+                -thick q1_q9,q2_q8,q5,max,median {params.genome} -cpu {threads} \
+                -o {params.tmp:q}/tss > {log:q} 2>&1
+            mv {params.tmp:q}/tss.shape.txt {output.shape:q}
+            for t in max max.size1 median median.size1; do
+                mv {params.tmp:q}/tss.thick_$t.bed {params.anno_dir:q}/tss.final.thick_$t.bed
+            done
+            for f in {params.tmp:q}/tss.*.thick_*.bed; do
+                [[ -e "$f" ]] || continue
+                b=$(basename "$f"); b=${{b#tss.}}
+                mv "$f" {output.per_library:q}/${{b%%.thick_*}}.tss.thick_${{b#*.thick_}}
+            done
+            rm -rf {params.tmp:q}
+        """
+
+
+rule annotate_tss:
+    message:
+        "Annotating the final TSSs"
+    input:
+        bed=OUTPUT_DIR + "/tss.final.bed",
+        cpm=OUTPUT_DIR + "/tss.final.cpm.txt",
+        gtf=TSS_GTF if TSS_GTF else [],
+        shape=ANNO_DIR + "/tss.shape.txt",
+        tssutils=TOOLS_DIR + "/R/tssUtils",
+    output:
+        anno=ANNO_DIR + "/tss.final.anno.txt",
+        shannon=ANNO_DIR + "/tss.final.shannon.txt",
+        simpson=ANNO_DIR + "/tss.final.simpson.txt",
+        bidir=ANNO_DIR + "/bidir.ncTSS.bed",
+        bidir_minimal=ANNO_DIR + "/bidir.filt.minimal.bed",
+        bidir_strict=ANNO_DIR + "/bidir.filt.minimal_strict.bed",
+    benchmark:
+        OUTPUT_DIR + "/qc/annotate_tss.benchmark.txt",
+    resources:
+        mem_mb=4000,
+    params:
+        gff3=ANNO_GFF3,
+        te_id_pattern=ANNO.get("te_id_pattern", "") or "",
+        te_gene_biotype=ANNO.get("te_gene_biotype", "") or "",
+        promoter_distance=ANNO.get("promoter_distance", 200),
+        divergent_distance=ANNO.get("divergent_distance", 500),
+        bidir_strict_width=ANNO.get("bidir_strict_width", [100, 600]),
+        chrom_sizes=config["chrom_sizes"],
+    script:
+        "scripts/annotate_tss.R"
 
 
 rule generate_normalized_bw:

@@ -669,6 +669,60 @@ properties:
           min_pct_nuclear. Nuclear percentage does not depend on the TSS set,
           so this exists for symmetry with min_cs_frip_final rather than
           because the two must differ.
+  annotation:
+    type: object
+    description: >
+      Annotation of the final TSSs, written to <output_dir>/annotation: each
+      TSS's class and nearest feature from program/homer/tss/gtf (tssUtils,
+      vendored in workflow/tools), bidirectional regions, per-library and
+      cross-library thick BEDs and shape tables (csrnatss shape). Off by
+      default; when enabled it runs whenever a GTF is set, and needs
+      GenomicFeatures and txdbmaker in the R environment.
+    properties:
+      enable:
+        type: boolean
+        default: false
+      gff3:
+        type: string
+        default: ""
+        description: >
+          Optional GFF3 of the same annotation, for gene symbols (the Name
+          attribute), transposable element copies and TE genes.
+      te_id_pattern:
+        type: string
+        default: ""
+        description: >
+          Regular expression matching the IDs of transposable element copies
+          in the GFF3 (e.g. "^AT[1-5CM]TE[0-9]+$" for TAIR); TSSs at them are
+          classed teTSS and their transcripts leave the transcript set.
+      te_gene_biotype:
+        type: string
+        default: ""
+        description: >
+          GFF3 biotype marking transposable element genes (e.g. "other" for
+          TAIR12), which are classed teTSS rather than pcTSS.
+      promoter_distance:
+        type: integer
+        default: 200
+        description: Distance (bp) upstream of a transcript start counted as its promoter.
+      divergent_distance:
+        type: integer
+        default: 500
+        description: >
+          Largest distance (bp) between opposite-strand TSSs paired as divergent
+          or bidirectional.
+      bidir_strict_width:
+        type: array
+        items:
+          type: integer
+        default: [100, 600]
+        description: Width range (bp) of the narrow bidirectional regions kept in bidir.filt.minimal_strict.bed.
+      thick_min_cpm:
+        type: number
+        default: 1
+        description: >
+          CPM a TSS needs in a library for that library's thick BEDs
+          (annotation/bed_thick).
 required:
   - program
   - chrom_sizes

@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Optional annotation of the final TSSs (`annotation/enable`, off by default; needs the
+  GTF). tssUtils (v0.2.2) is vendored in `workflow/tools` and installed by the new
+  `install_tssutils` rule; `tss_shape` runs `csrnatss shape` for the thick BEDs and the
+  per-library entropy and diversity tables, and `annotate_tss` writes
+  `annotation/tss.final.anno.txt` (TSS class, nearest feature, divergent partner, CPM)
+  and the bidirectional BEDs. `annotation/gff3`, `te_id_pattern` and `te_gene_biotype`
+  add symbols and transposable elements. On six Arabidopsis shoot libraries the outputs
+  match the project's own annotation script. GenomicFeatures and txdbmaker join the
+  environment files.
 - csrnatss as a TSS caller (`program/homer/tss/program: csrnatss`), vendored at v0.8.0
   in `workflow/tools` and built by `build_tool` like bfqutils and bam2td, so TSS calling
   no longer needs HOMER. It takes a FASTA genome (`program/homer/genome` when that is a
