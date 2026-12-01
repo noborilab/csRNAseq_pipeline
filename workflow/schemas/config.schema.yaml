@@ -6,33 +6,30 @@ properties:
     type: string
     default: "config/samples.tsv"
     description: >
-      Path to the sample metadata TSV. Must contain columns: sample_name,
-      sample_type (csrna|input), read_r1. Optional: replicate (integer,
-      default 1), read_r2 (blank for single-end), input_name (on csRNA rows,
-      the sample_name of the input library to pair with; defaults to the
-      row's own sample_name). Comma-separate multiple FASTQ paths in a
-      single cell.
+      Path to the sample table (TSV). Required columns are sample_name,
+      sample_type (csrna or input) and read_r1; optional ones are replicate,
+      read_r2, input_name and input_control. Separate several FASTQ files in
+      one cell with commas.
   chrom_sizes:
     type: string
     description: >
-      Path to a two-column (chrom, size) TSV without a header. Only
-      chromosomes listed here are kept in merged TSSs, consensus TSSs, and
-      bigWig tracks; omit organelle chromosomes (e.g. Mt, Pt) from this
-      file to exclude them from the analysis.
+      Two-column TSV of chromosome names and sizes, without a header. Only the
+      chromosomes listed are kept in the merged and consensus TSSs and the
+      bigWigs, so leave organellar chromosomes out of it to exclude them.
   genome_fasta:
     type: string
     description: >
-      Path to the reference genome FASTA. Used only to build an alignment
-      index when genome_index does not yet exist. If genome_index already
-      exists, this key is optional.
+      Reference genome FASTA, used to build genome_index when that does not
+      exist yet, and by csrnatss when program/homer/genome is not a FASTA
+      file.
   program:
     type: object
     properties:
       genome_index:
         type: string
         description: >
-          Path to the pre-built genome index for the selected
-          alignment_program (bwa, STAR, bowtie2, or hisat2 index).
+          Index for alignment_program (a directory for STAR, a file prefix for
+          the other aligners), built from genome_fasta when it does not exist.
       bfqutils:
         type: object
         properties:
@@ -40,26 +37,24 @@ properties:
             type: string
             default: "AGATCGGAAGAGCACACGTCTGAACTCCAGTCA"
             description: >
-              3′ adapter sequence to trim from reads. Default is the
-              standard Illumina TruSeq adapter.
+              3′ adapter trimmed from the reads. The default is the Illumina
+              TruSeq adapter.
           compression_level:
             type: integer
             minimum: 0
             maximum: 12
             default: 6
             description: >
-              gzip level for the trimmed FASTQ, which bfqutils compresses itself
-              with libdeflate. 6 gives the size gzip's default gave; 1 is about
-              twice as fast for files about a fifth larger, which suits the
-              trimmed reads when keep_trimmed_fastq is off and they are deleted
-              after alignment anyway.
+              gzip level for the trimmed FASTQ, which bfqutils compresses with
+              libdeflate. 6 gives the size of gzip's default, and 1 is about twice
+              as fast for files about a fifth larger, which suits runs with
+              keep_trimmed_fastq off.
           executable:
             type: string
             default: ""
             description: >
-              An existing bfqutils binary to use instead of the copy vendored in
-              workflow/tools, which is otherwise built on the first run. Empty by
-              default.
+              An existing bfqutils binary to use instead of building the copy
+              vendored in workflow/tools. Empty by default.
       bam2td:
         type: object
         properties:
@@ -67,9 +62,8 @@ properties:
             type: string
             default: ""
             description: >
-              An existing bam2td binary to use instead of the copy vendored in
-              workflow/tools, which is otherwise built on the first run. Empty by
-              default.
+              An existing bam2td binary to use instead of building the copy
+              vendored in workflow/tools. Empty by default.
       csrnatss:
         type: object
         properties:
@@ -77,16 +71,15 @@ properties:
             type: string
             default: ""
             description: >
-              An existing csrnatss binary to use instead of the copy vendored in
-              workflow/tools, which is otherwise built on the first run when
-              program/homer/tss/program is csrnatss. Empty by default.
+              An existing csrnatss binary to use instead of building the copy
+              vendored in workflow/tools. Empty by default.
       alignment_threads:
         type: integer
         default: 1
         description: >
-          Number of threads allocated to each alignment job. Minimum
-          effective value is 2 (samtools sort runs concurrently). Increase
-          to speed up alignment at the cost of running fewer jobs in parallel.
+          Threads per alignment job, with an effective minimum of 2 because
+          samtools sort runs alongside the aligner. More threads speed up each
+          job but leave room for fewer jobs at once.
       alignment_program:
         enum:
           - "bwa-aln"
@@ -96,55 +89,38 @@ properties:
           - "hisat2"
         default: "bwa-aln"
         description: >
-          Read aligner to use. bwa-aln is recommended and is the only
-          aligner fully tested with the pipeline. STAR, bowtie2, and
-          hisat2 support is implemented but not yet validated.
+          Read aligner. bwa-aln is recommended and the only one fully tested;
+          the others are implemented but not yet validated.
       keep_trimmed_fastq:
         type: boolean
         default: True
         description: >
-          Retain trimmed FASTQ files after alignment. Set to false to mark
-          them as temporary so Snakemake deletes them once they are no
-          longer needed, saving disk space.
+          Keep the trimmed FASTQ files. When false, Snakemake deletes them once
+          they are no longer needed.
       keep_bam:
         type: boolean
         default: True
         description: >
-          Retain sorted BAM files after HOMER tag directory creation. Set
-          to false to have Snakemake delete them automatically.
+          Keep the sorted BAM files. When false, Snakemake deletes them once the
+          tag directories are built.
       keep_unmapped_sample:
         type: integer
         minimum: 0
         default: 0
         description: >
-          When above zero, keep this many reads that never aligned per
-          library, as qc/<sample>.unmapped.sample.fastq.gz. Two thirds of a
-          csRNA-seq library can be lost at alignment, and with keep_bam and
-          keep_trimmed_fastq off none of it survives the run, so a
-          contaminant screen or a low-complexity check afterwards means
-          aligning again. A few hundred thousand reads costs a few MB and
-          answers the question. Default 0 writes nothing. See
-          keep_below_mapq_sample for the reads that did align but were then
-          discarded, which is a different question.
+          Number of reads that never aligned to keep per library, in
+          qc/<sample>.unmapped.sample.fastq.gz, for checking contaminants without
+          aligning again. A few hundred thousand reads take a few MB, and the
+          default 0 writes nothing.
       keep_below_mapq_sample:
         type: integer
         minimum: 0
         default: 0
         description: >
-          When above zero, keep this many reads that aligned but fell below
-          alignment_mapq per library, as
-          qc/<sample>.belowmapq.sample.fastq.gz. With bwa, MAPQ 0 means the
-          read placed equally well somewhere else, so this is the
-          multi-mapping fraction, and in Arabidopsis the obvious suspect is
-          the rDNA arrays that TAIR12 assembles as thousands of rRNA gene
-          copies. That makes this the more informative of the two samples
-          when the question is where a large alignment loss went, since
-          BelowMapqReads is usually the bigger class. Kept separate from the
-          unmapped sample on purpose: the two have opposite implications and
-          mixing them would discard the distinction the counts exist to
-          draw. Sequences are written as sequenced, reverse-complemented
-          back where the alignment was on the reverse strand. Default 0
-          writes nothing.
+          Number of reads that aligned below alignment_mapq to keep per library,
+          in qc/<sample>.belowmapq.sample.fastq.gz. With bwa these are mostly
+          multi-mappers, usually the larger share of the alignment loss. The
+          default 0 writes nothing.
       bwa_aln:
         type: object
         properties:
@@ -152,8 +128,8 @@ properties:
             type: boolean
             default: True
             description: >
-              Retain the intermediate .sai file produced by bwa aln. Set to
-              false to delete it automatically after alignment.
+              Keep the intermediate .sai file from bwa aln. When false, it is
+              deleted after alignment.
       bwa_mem:
         type: object
         properties:
@@ -161,21 +137,20 @@ properties:
             type: integer
             default: 0
             description: >
-              Band width for Smith-Waterman alignment (-w). Set to 0 to
-              disable gapped alignment, which is appropriate for short
-              csRNA-seq reads.
+              Band width for Smith-Waterman alignment (-w). 0 disables gapped
+              alignment, which suits short csRNA-seq reads.
           L:
             type: integer
             default: 999
             description: >
-              Clipping penalty (-L). High value discourages soft-clipping,
-              ensuring reads align end-to-end.
+              Clipping penalty (-L). The high default discourages soft-clipping,
+              so reads align end to end.
           O:
             type: integer
             default: 999
             description: >
-              Gap open penalty (-O). High value discourages gapped
-              alignments, appropriate for short csRNA-seq reads.
+              Gap open penalty (-O). The high default discourages gapped
+              alignment of short csRNA-seq reads.
       bowtie2:
         type: object
         properties:
@@ -188,8 +163,11 @@ properties:
         properties:
           extra_params:
             type: string
-            default: "--very-sensitive"
-            description: Additional command-line flags passed to hisat2.
+            default: "--very-sensitive --no-spliced-alignment --no-softclip"
+            description: >
+              Additional command-line flags passed to hisat2. The default turns
+              off spliced alignment and soft-clipping, since a clipped read start
+              would move the 5' end that marks the TSS.
       star:
         type: object
         properties:
@@ -197,45 +175,42 @@ properties:
             type: string
             default: "zcat"
             description: >
-              Command used by STAR to decompress input FASTQ
-              (--readFilesCommand). Use "zcat" for .gz files.
+              Command STAR uses to decompress the input FASTQ
+              (--readFilesCommand); zcat suits .gz files.
           align_ends_type:
             type: string
             default: "EndToEnd"
             description: >
-              STAR end-to-end vs local alignment mode
-              (--alignEndsType). EndToEnd is recommended for csRNA-seq.
+              STAR alignment end mode (--alignEndsType). EndToEnd is recommended
+              for csRNA-seq.
           align_intron_max:
             type: integer
             default: 1
             description: >
-              Maximum intron length (--alignIntronMax). Set to 1 to
-              suppress spliced alignments, appropriate for unspliced
-              csRNA-seq reads.
+              Maximum intron length (--alignIntronMax). 1 suppresses spliced
+              alignments, which suits unspliced csRNA-seq reads.
           out_filter_multimap_nmax:
             type: integer
             default: 1
             description: >
-              Maximum number of loci a read may map to before being
-              discarded (--outFilterMultimapNmax). The default of 1
-              retains only uniquely mapping reads.
+              Maximum number of loci a read may map to before it is discarded
+              (--outFilterMultimapNmax). The default 1 keeps uniquely mapping
+              reads only.
           genome_sa_index_nbases:
             type: integer
             default: 14
             description: >
-              Length of the SA pre-indexing string (--genomeSAindexNbases)
-              used when building the STAR index. For small genomes, use
-              min(14, floor(log2(genome_size) / 2 - 1)): e.g. 12 for
-              Arabidopsis (~135 Mb), 11 for a ~30 Mb fungal genome. STAR
-              will emit a warning if the default 14 is too large.
+              SA pre-indexing string length (--genomeSAindexNbases) for building
+              the STAR index. Small genomes need min(14, floor(log2(genome_size)
+              / 2 - 1)), such as 12 for Arabidopsis (~135 Mb).
       homer:
         type: object
         properties:
           genome:
             type: string
             description: >
-              HOMER genome name (e.g. tair10, hg38). Must match a genome
-              already configured in your HOMER installation.
+              HOMER genome name (e.g. tair10, hg38) configured in your HOMER
+              installation, or a path to a genome FASTA.
           tagdir:
             type: object
             properties:
@@ -243,18 +218,16 @@ properties:
                 type: string
                 default: ""
                 description: >
-                  Extra arguments passed to bam2td (e.g. -mapq, -tbp). Only bam2td's
-                  own import options are accepted; HOMER makeTagDirectory options such
-                  as -checkGC make bam2td stop with an error.
+                  Extra arguments for bam2td (e.g. -mapq, -tbp). Only bam2td's own
+                  options are accepted, and HOMER makeTagDirectory options such as
+                  -checkGC stop it with an error.
               compress:
                 type: boolean
                 default: false
                 description: >
-                  Store the tag files gzipped (<chr>.tags.tsv.gz), about a sixth of the
-                  size. Every step reads them directly except HOMER's TSS calling, which
-                  gets an unpacked copy for the length of the job. Off by default
-                  because HOMER commands run by hand on results/tagdir need plain
-                  files.
+                  Store the tag files gzipped, at about a sixth of the size. Off by
+                  default because HOMER commands run by hand on results/tagdir need
+                  plain files.
           tss:
             type: object
             properties:
@@ -262,94 +235,71 @@ properties:
                 type: integer
                 default: 100
                 description: >
-                  Window size (bp) around each TSS used by
-                  findcsRNATSS.pl (-size). Smaller windows give higher
-                  resolution but may miss broad initiation regions.
+                  Window size (bp) around each TSS (-size). Smaller windows give
+                  finer resolution but may miss broad initiation regions.
               ntagthreshold:
                 type: integer
                 default: 3
                 description: >
-                  Minimum number of tags (reads) required to call a TSS
-                  (-ntagThreshold). Increase to reduce noise at the cost
-                  of sensitivity.
+                  Minimum number of reads to call a TSS (-ntagThreshold). Raising
+                  it reduces noise at the cost of sensitivity.
               extra_args:
                 type: string
                 default: "-includeSingleExons"
                 description: >
-                  Extra arguments passed to findcsRNATSS.pl.
-                  -includeSingleExons retains TSSs on single-exon genes
-                  that HOMER would otherwise filter.
+                  Extra arguments for the TSS caller. The default
+                  -includeSingleExons keeps TSSs of single-exon genes, which HOMER
+                  would otherwise filter out.
               gtf:
                 type: string
                 default: ""
                 description: >
-                  Optional gene annotation GTF passed to HOMER as -gtf. Without
-                  it (and without a HOMER genome that carries its own
-                  annotation) HOMER cannot build the annotated-TSS / exon
-                  true-positive and false-positive sets it uses to choose the
-                  enrichment threshold per library, and silently falls back to
-                  default_log2_fold; the promoter-distal and stable-transcript
-                  columns are then written as placeholders (100.00% / 0.00%).
-                  Supplying a GTF is the single largest quality lever available
-                  here, but it changes TSS calls, so compare against your
-                  existing consensus before adopting it. Empty means no
-                  annotation, which is the previous behaviour.
+                  Gene annotation GTF passed to the TSS caller as -gtf. Without it
+                  or a HOMER genome carrying its own annotation, HOMER cannot learn
+                  an enrichment threshold per library and quietly falls back to
+                  default_log2_fold. Adding one changes the TSS calls, so compare
+                  the results before adopting it in an ongoing project.
               program:
                 type: string
                 enum: ["findcsRNATSS.pl", "findcsRNATSR.pl", "csrnatss"]
                 default: "findcsRNATSS.pl"
                 description: >
-                  Which TSS caller to run. csrnatss is a C port of
-                  findcsRNATSS.pl, vendored in workflow/tools and built on the
-                  first run, which needs no HOMER install, reads gzipped tag
-                  directories, takes a FASTA genome (program/homer/genome when
-                  that is a file, genome_fasta otherwise) and by default places
-                  clusters 50 bp apart and drops small-RNA-like ones and spikes;
-                  see its NOTES.md. The other two are HOMER's. findcsRNATSS.pl prints "this
-                  program is a legacy placeholder - please use findcsRNATSR.pl
-                  instead", and the two are the same program: their tables are
-                  identical (verified on a 34,891-cluster library, zero differing
-                  rows), differing only in output file names and labels, which
-                  this pipeline normalises. The default stays on the legacy name
-                  because findcsRNATSR.pl ships with an unpatched "use lib"
-                  pointing at the author's own install, so it resolves
-                  HomerConfig only when HOMER's bin directory is on PERL5LIB.
+                  TSS caller. HOMER's findcsRNATSS.pl and findcsRNATSR.pl give
+                  identical calls, and the default keeps the legacy name because
+                  findcsRNATSR.pl finds HomerConfig only when HOMER's bin directory
+                  is on PERL5LIB. csrnatss is a C port vendored in workflow/tools
+                  that needs no HOMER install and changes the calls in a few ways
+                  described in docs/configuration.md.
               sensitive:
                 type: boolean
                 default: false
                 description: >
-                  With program csrnatss, also call sensitive TSSs: clusters found
-                  without the local background filter (-L 0) that pass an
-                  initiator (YRFrac) filter, reported next to the core ones.
-                  About a fifth more reproducible TSS loci on Arabidopsis shoot
-                  libraries; consensus TSSs supported only by sensitive calls
-                  need filtering/tss_sensitive_min_reps replicates. Needs a FASTA
-                  genome.
-                  Check that inside your container before switching.
+                  With csrnatss, also call TSSs found without the local background
+                  filter (-L 0) whose reads mostly start on an initiator, reported
+                  as a sensitive tier next to the core calls. Consensus TSSs that
+                  only sensitive calls support need filtering/tss_sensitive_min_reps
+                  replicates.
               pseudo_count:
                 type: number
                 default: 1.0
                 description: >
-                  HOMER -pseudoCount: normalised reads added to both sides of the
-                  enrichment ratio. This is what lets a cluster with zero input
-                  coverage have a finite ratio; zero input alone does not guarantee
-                  acceptance. Increasing it reduces low-count enrichment but does
-                  not require nonzero input coverage.
+                  HOMER -pseudoCount, the normalized reads added to both sides of
+                  the enrichment ratio, so a cluster without input coverage gets a
+                  finite ratio. Raising it damps enrichment driven by low counts
+                  but does not require input coverage.
               default_log2_fold:
                 type: number
                 default: 1
                 description: >
-                  HOMER -defaultLog2Fold: the enrichment threshold used when the
-                  annotation-based threshold calculation cannot run, which is the
-                  case whenever no GTF or annotated genome is supplied. With no
-                  annotation this is therefore the threshold that is actually in
-                  force. Default matches HOMER's own (2-fold).
+                  HOMER -defaultLog2Fold, the enrichment threshold used when no GTF
+                  or annotated genome is available to learn one from. The default
+                  matches HOMER's own (2-fold).
               local_fold:
                 type: number
                 default: 2
                 description: >
-                  HOMER -L: local fold enrichment required during initial TSS
-                  identification. Default matches HOMER's own.
+                  HOMER -L, the local fold enrichment required during initial TSS
+                  identification. The default matches HOMER's own.
           required:
             - genome
     required:
@@ -362,228 +312,194 @@ properties:
         type: integer
         default: 30
         description: >
-          Minimum MAPQ score for a read to be retained after alignment.
-          MAPQ 30 corresponds to a 0.1% probability of the read being
-          misplaced.
+          Minimum MAPQ for a read to be kept after alignment. MAPQ 30 means a
+          0.1% chance that the read is misplaced.
       exclude_flags:
         type: integer
         default: 2308
         description: >
-          SAM FLAG bits to exclude (samtools view -F). Default 2308 removes
-          unmapped reads (4), secondary alignments (256), and supplementary
-          alignments (2048).
+          SAM FLAG bits to exclude (samtools view -F). The default 2308 removes
+          unmapped (4), secondary (256) and supplementary (2048) alignments.
       include_flags:
         type: integer
         default: 0
         description: >
-          SAM FLAG bits that must be set (samtools view -f). Default 0
-          means no mandatory flags. Set to 2 to require properly paired
-          reads when using paired-end data.
+          SAM FLAG bits that must be set (samtools view -f). The default 0
+          requires none; set 2 to require properly paired reads in paired-end
+          data.
       max_read_length:
         type: integer
         default: 70
         description: >
-          Maximum read length (bp) retained after trimming. Reads longer
-          than this are hard-clipped. 70 bp is appropriate for csRNA-seq
-          to avoid multi-mapper artefacts.
+          Maximum read length (bp) after trimming; longer reads are hard-clipped.
+          70 bp suits csRNA-seq and avoids multi-mapper artefacts.
       min_alignment_length:
         type: integer
         default: 15
         description: >
-          Minimum aligned read length (bp) retained after alignment. Removes
-          very short alignments that are more likely to be artefactual.
+          Minimum aligned read length (bp). Very short alignments are more
+          likely to be artefacts.
       max_mismatch:
         type: integer
         default: 999
         description: >
-          Maximum number of mismatches (NM tag) allowed in an alignment.
-          Default 999 effectively disables this filter. Lower values impose
-          stricter mapping specificity.
+          Maximum number of mismatches (NM tag) in an alignment. The default 999
+          effectively disables the filter.
       tss_min_reps:
         type: integer
         default: 1
         description: >
-          Minimum number of replicates in which a TSS must be detected to
-          be included in the final consensus set. Set to 1 to keep all
-          TSSs regardless of reproducibility; increase for stricter
-          reproducibility filtering.
+          Minimum number of replicates in which a TSS must be called to enter
+          the consensus set. 1 keeps every TSS; raise it to require
+          reproducibility.
       tss_merge:
         type: string
         enum: ["summit", "union"]
         default: "summit"
         description: >
           How the libraries' TSS calls are merged into the consensus set.
-          "summit" groups calls whose summits (the position with the most
-          reads) lie within tss_merge_distance of each other, so that nearby
-          initiation sites stay separate; "union" merges every chain of
-          overlapping call windows into one region, as before.
+          "summit" groups calls whose summits (the position with the most reads)
+          lie within tss_merge_distance of each other, keeping nearby initiation
+          sites apart, while "union" merges every chain of overlapping call
+          windows.
       tss_merge_distance:
         type: integer
         minimum: 0
         default: 25
         description: >
-          With tss_merge "summit", the largest gap (bp) between neighbouring
-          summits of one group. Replicate summits of the same TSS fall on
-          the same base three times in four and within 25 bp nine times in
-          ten.
+          With summit merging, the largest gap (bp) between neighbouring summits
+          in one TSS. Replicate summits of the same TSS fall within 25 bp nine
+          times in ten.
       tss_cpm_level:
         type: string
         enum: ["region", "site"]
         default: "region"
         description: >
           What tss_min_cpm and tss_min_samples judge. "region" sums the CPM of
-          the TSSs within tss_region_gap of each other and keeps every TSS of a
-          region that passes, so the weaker initiation sites of an expressed
-          promoter stay; "site" judges each TSS alone.
+          TSSs within tss_region_gap of each other and keeps every TSS of a
+          passing region, so the weaker sites of an expressed promoter stay;
+          "site" judges each TSS alone.
       tss_region_gap:
         type: integer
         minimum: 0
         default: 100
         description: >
-          TSSs on one strand within this many bp of each other (or touching)
-          are grouped into one TSS region (tss.regions.bed), whose counts are
-          the sums of its TSSs'. With summit merging a broad promoter holds
-          several TSSs, one per initiation site, and one region.
+          TSSs on one strand within this many bp of each other, or touching,
+          form one TSS region (tss.regions.bed), whose counts are the sums of its
+          TSSs'.
       tss_sensitive_min_reps:
         type: integer
         minimum: 1
         default: 2
         description: >
-          With tss_merge "summit" and csrnatss's sensitive tier, the
-          replicates a consensus TSS supported only by sensitive calls needs
-          (or tss_min_reps, if that is more). About 60 to 70% of the extra
-          sensitive loci reproduce, against nearly 90% of core ones.
+          With summit merging and csrnatss's sensitive tier, the replicates
+          needed by a consensus TSS that only sensitive calls support (or
+          tss_min_reps, if higher). Sensitive calls reproduce less often than
+          core ones.
       tss_min_cpm:
         type: number
         default: 0
         description: >
-          Minimum CPM (counts per million library-size reads) a TSS must
-          have in a csRNA sample to count as "expressed" in that sample.
-          A TSS is kept in tss.final.bed only if it clears this threshold
-          in at least tss_min_samples csRNA samples. Default 0 disables
-          the filter (every TSS clears 0 CPM in every sample).
+          Minimum CPM (counts per million, before TMM normalization) a TSS needs
+          in at least tss_min_samples csRNA samples to be kept in tss.final.bed.
+          The default 0 disables the filter.
       tss_min_samples:
         type: integer
         default: 1
         description: >
-          Minimum number of csRNA samples that must have CPM ≥ tss_min_cpm
-          for a TSS to be retained in tss.final.bed. Has no effect when
-          tss_min_cpm is 0.
+          Minimum number of csRNA samples with CPM ≥ tss_min_cpm for a TSS to be
+          kept. Has no effect when tss_min_cpm is 0.
       tss_min_cs_in_ratio:
         type: number
         default: 0
         description: >
-          Minimum non-organelle-depth-normalized csRNA/input ratio for a TSS
-          in a sample. A TSS is kept only if this ratio is met in at least
-          tss_min_ratio_samples csRNA samples. Counts use identical consensus regions;
-          depths are TotalReads minus OrganelleReads, with a one-read input floor.
-          This is a screening heuristic, not a significance test. Default 0 disables it.
+          Minimum csRNA/input ratio, with both counts normalized to
+          non-organelle depth and the input floored at one read, that a TSS
+          needs in at least tss_min_ratio_samples csRNA samples. It is a
+          screening heuristic rather than a significance test, and the default 0
+          disables it.
       tss_min_ratio_samples:
         type: integer
         default: 1
         description: >
-          Minimum number of csRNA samples that must have csRNA/input ratio
-          >= tss_min_cs_in_ratio for a TSS to be retained. Has no effect
-          when tss_min_cs_in_ratio is 0.
+          Minimum number of csRNA samples with a csRNA/input ratio ≥
+          tss_min_cs_in_ratio for a TSS to be kept. Has no effect when
+          tss_min_cs_in_ratio is 0.
       tss_srna_sizes:
         type: array
         items:
           type: integer
         default: []
         description: >
-          Read lengths (nt) treated as uncapped small RNA classes when judging
-          the read-size composition of a TSS cluster, e.g. [21, 22, 23, 24, 25]
-          for plant siRNAs (the 24 nt Pol IV class over transposons being the
-          usual offender). A TSS is dropped from tss.final.bed when more than
-          tss_max_srna_fraction of its reads fall in these sizes. Default []
-          disables the filter, and when empty the tss_size_composition rule
-          does not read the tag directories at all.
+          Read lengths (nt) treated as uncapped small RNA, e.g. [21, 22, 23, 24,
+          25] for plant siRNAs. A TSS is dropped when more than
+          tss_max_srna_fraction of its reads fall in these sizes. The default []
+          disables the filter, and the tag directories are then not read for
+          size composition at all.
       tss_max_srna_fraction:
         type: number
         minimum: 0
         maximum: 1
         default: 0.5
         description: >
-          Maximum fraction of a TSS cluster's reads allowed to fall in
-          tss_srna_sizes before the cluster is treated as small-RNA derived and
-          dropped. Has no effect when tss_srna_sizes is empty.
+          Maximum fraction of a TSS's reads allowed in tss_srna_sizes before it is
+          dropped as small-RNA derived. Has no effect when tss_srna_sizes is
+          empty.
       tss_top_sizes_n:
         type: integer
         minimum: 1
         default: 2
         description: >
-          How many of a TSS cluster's commonest read lengths the top-lengths
-          filter adds up. Concentrated read lengths can flag processed RNAs but
-          also reflect size selection, trimming or sampling. Validate against
-          known initiation loci. Only used when tss_max_top_sizes_fraction is below 1.
+          How many of a TSS's commonest read lengths the top-lengths filter adds
+          up. Only used when tss_max_top_sizes_fraction is below 1.
       tss_max_top_sizes_fraction:
         type: number
         minimum: 0
         maximum: 1
         default: 1
         description: >
-          Maximum fraction of a TSS cluster's reads allowed to fall in its
-          tss_top_sizes_n commonest read lengths before the cluster is treated
-          as a candidate processed-RNA contaminant and dropped. Default 1 disables
-          the filter. A value of 0.8 with tss_top_sizes_n 2 is a starting point to
-          evaluate, not a validated universal threshold. No predefined size list
-          is required, but technical narrowing can also flag genuine initiation.
+          Maximum fraction of a TSS's reads allowed in its tss_top_sizes_n
+          commonest lengths before it is dropped as a likely processed RNA. The
+          default 1 disables the filter; 0.8 is a starting point to evaluate,
+          since size selection can also narrow genuine initiation products.
       tss_srna_min_reads:
         type: integer
         default: 100
         description: >
-          Minimum reads a csRNA library must have in a cluster before that
-          library's size composition is allowed to judge it. Libraries below the
-          threshold do not vote, so a handful of stray reads cannot remove a
-          cluster. Applies to both size-composition filters (tss_srna_sizes and
-          tss_max_top_sizes_fraction). Size composition is estimated from few
-          reads at weakly expressed clusters, so a low floor costs specificity:
-          the top-lengths flag rate runs 2.4% at 30-50 reads per cluster against
-          0.1-0.3% above 300. Real single-locus contaminants are usually very
-          abundant, so 100 keeps them while dropping most of the small-sample
-          noise. Lower it to around 30 if you would rather be sensitive.
+          Minimum reads a csRNA library needs in a TSS for its size composition
+          to count in either size filter, so that a few stray reads cannot remove
+          a TSS. Lower it to around 30 for more sensitivity, at the cost of more
+          noise at weak TSSs.
       tss_srna_min_samples:
         type: integer
         default: 1
         description: >
-          Number of csRNA libraries that must find a cluster size-dominated for
-          it to be dropped. The default of 1 removes a cluster flagged by
-          any single library, which is the sensitive choice when libraries
-          differ in size selection (a 40-80 nt library cannot see a 24 nt
-          population that a 20-80 nt library shows plainly). Raise it to demand
-          agreement across libraries. Applies to both size-composition filters
-          (tss_srna_sizes and tss_max_top_sizes_fraction).
+          Number of csRNA libraries that must flag a TSS in either size filter
+          before it is dropped. The default 1 suits libraries with different size
+          selections, where only some can see a small-RNA population; raise it to
+          require agreement.
       exclude_failed_from_consensus:
         type: boolean
         default: False
         description: >
-          Drop csRNA libraries whose initial QC Status is FAIL (csFRiP below
-          min_cs_frip or nuclear percentage below min_pct_nuclear) from the
-          consensus TSS union. Default False, which keeps the previous behaviour
-          of building the union from every csRNA library regardless of QC. Worth
-          enabling because the union is a union: a contaminated library injects
-          its own spurious clusters into the shared set, and everything
-          downstream then quantifies them. A warning is printed either way when a
-          FAIL library contributes.
+          Leave csRNA libraries whose initial QC Status is FAIL out of the
+          consensus set, so that their spurious calls are not quantified in every
+          library. Off by default, and a warning names FAIL libraries that
+          contribute either way.
       tss_top_sizes_max:
         type: integer
         minimum: 1
         default: 5
         description: >
-          Highest n for which the tss_size_composition rule precomputes the
-          top-n read-length share. tss_top_sizes_n can then be retuned anywhere
-          in 1..this without re-reading the tag directories. Raising it costs one
-          extra column per library per n; a full per-cluster length histogram
-          would be exact for any n but runs to tens of millions of rows on a
-          plant-sized dataset, which is why only the cumulative top-n sums are
-          kept.
+          Largest n for which the top-n read-length share is precomputed, so
+          tss_top_sizes_n can be retuned up to this value without rereading the
+          tag directories. Each extra n adds one column per library.
       mask_srnas_from_bw:
         type: boolean
         default: True
         description: >
           Remove input-library TSS regions (small RNAs) from the normalized
-          bigWig tracks. These regions can confound visual interpretation of
-          csRNA-seq signal.
+          bigWigs, where they can obscure the csRNA signal.
   files:
     type: object
     properties:
@@ -591,15 +507,14 @@ properties:
         type: string
         default: "./"
         description: >
-          Root directory for all result files: QC tables, BED files,
-          quantification matrices, bigWigs, and HOMER tag directories.
+          Root directory for results: QC tables, BED files, count matrices,
+          bigWigs and HOMER tag directories.
       intermediate_dir:
         type: string
         default: "./"
         description: >
-          Root directory for intermediate files: trimmed FASTQs, SAI files,
-          and sorted BAMs. Can be set to a scratch filesystem to reduce I/O
-          load on the main storage.
+          Root directory for intermediate files (trimmed FASTQ, SAI and BAM
+          files), which can be placed on scratch storage.
   qc:
     type: object
     properties:
@@ -607,83 +522,72 @@ properties:
         type: boolean
         default: true
         description: >
-          Draw the QC plots: PNGs and PDFs in <output_dir>/qc/plots and an
-          index.html to browse them, with a summary across libraries and a
-          section per called csRNA library.
+          Draw the QC plots, as PNGs and PDFs in <output_dir>/qc/plots with an
+          index.html to browse them.
       organelle_chroms:
         type: array
         items:
           type: string
         default: ["Pt", "Mt"]
         description: >
-          List of chromosome names to treat as organellar (non-nuclear).
-          Reads mapping to these chromosomes are excluded before building
-          the tag directories used downstream. Their tag counts are retained
-          separately to compute PctNuclear. For human data use ["chrM"]; for
-          Arabidopsis the default ["Pt", "Mt"] is correct. Set to [] to
-          disable organelle exclusion.
+          Chromosomes treated as organellar. Their reads are left out of the tag
+          directories but counted for PctNuclear. Use ["chrM"] for human or
+          mouse, or [] to keep every chromosome.
       mirnas:
         type: string
         default: ""
         description: >
-          Path to a BED file of miRNA loci. Used to calculate the miRNA
-          depletion ratio (a measure of 5′-phosphate enrichment). Leave
-          blank to skip this metric.
+          BED file of miRNA loci for the miRNA depletion metric. Consensus TSSs
+          overlapping these loci on either strand are also removed. Leave blank
+          to skip both.
       trnas:
         type: string
         default: ""
         description: >
-          Path to a BED file of pre-tRNA loci. Used to calculate the
-          phosphorylation efficiency metric, and, with a strand column, the
-          tRNA5pPct 5'-end precision metric. Leave blank to skip.
+          BED file of pre-tRNA loci for the phosphorylation efficiency metric,
+          the max_pretrna_pct check and, with a strand column, tRNA5pPct.
+          Consensus TSSs overlapping these loci on either strand are also
+          removed. Leave blank to skip all of these.
       snrnas:
         type: string
         default: ""
         description: >
-          Path to a stranded BED file of snRNA loci. Used to calculate
-          snRNA5pPct, the share of nearby signal sitting on the annotated 5'
-          end. Sm-class snRNAs are capped Pol II transcripts, so a working
-          library puts nearly all of their signal there; the value falls when
-          the phosphatase step lets 5'-monophosphate species into the library.
-          Read alongside tRNA5pPct, which moves the opposite way for the same
-          reason. Unlike PhosEfficiency neither needs a matched input library.
-          Leave blank to skip.
+          Stranded BED file of snRNA loci for snRNA5pPct, the share of nearby
+          signal on the annotated 5′ end, which falls when 5′-monophosphate RNA
+          gets into the library. Needs no matched input. Leave blank to skip.
       min_cs_frip:
         type: number
         default: 0
         description: >
-          FAIL check: minimum fraction of nuclear reads in called TSSs. 0 (the
-          default) turns it off: csFRiP overlapped between sound and collapsed
-          libraries in the Arabidopsis projects the thresholds were calibrated on.
+          FAIL check: minimum fraction of nuclear reads in called TSSs (csFRiP).
+          The default 0 turns it off, because csFRiP did not separate sound from
+          failed libraries during calibration.
       min_pct_nuclear:
         type: number
         default: 75
         description: >
-          FAIL check: minimum percentage of reads on nuclear chromosomes; lower
-          values mean organellar contamination. Sound libraries had 79 to 98,
-          collapsed ones 40 to 69.
+          FAIL check: minimum percentage of reads on nuclear chromosomes. Lower
+          values mean organellar contamination.
       min_s_depletion:
         type: number
         default: 3
         description: >
           FAIL check, for libraries with a matched input: minimum depletion of
-          small-RNA signal against the input (sDepletion). Sound libraries had
-          5.3 to 35, collapsed ones 0.97 to 1.5.
+          small-RNA signal against the input (sDepletion).
       max_pretrna_pct:
         type: number
         default: 1
         description: >
           FAIL check, with qc/trnas: maximum pre-tRNA reads as a percentage of
-          pre-tRNA reads plus reads in TSSs (uncapped RNA). Sound libraries had
-          0.12 to 0.79, collapsed ones 1.4 to 5.9.
+          pre-tRNA reads plus reads in TSSs, a sign of uncapped RNA.
       min_log2_fold:
         type: ["number", "null"]
         default: 0
         description: >
           WARN when the enrichment threshold the caller learned for a library is
-          below this (by default when calls below their input are accepted). The
-          learned threshold depends on the input library and the biology as much
-          as on the csRNA library, so it does not fail a library.
+          below this, which at the default 0 means it accepts calls with less
+          signal than their input. The learned threshold depends on the input and the biology as much as on
+          the csRNA library, so it never fails a library.
       min_repl_cor:
         type: number
         default: 0.8
@@ -694,29 +598,23 @@ properties:
         default: null
         description: >
           csFRiP threshold for the final QC table, which measures csFRiP against
-          tss.final.bed rather than the initial merged TSS set. The two are
-          different measurements, so one number cannot serve both: every
-          library's csFRiP falls when the consensus set shrinks, and a threshold
-          tuned on the initial table therefore flags sound libraries in the
-          final one. Null falls back to min_cs_frip, which is the behaviour
-          before this key existed.
+          tss.final.bed. csFRiP falls as the consensus set shrinks, so a threshold
+          tuned on the initial table would flag sound libraries here. Null falls
+          back to min_cs_frip.
       min_pct_nuclear_final:
         type: ["number", "null"]
         default: null
         description: >
-          Nuclear-percentage threshold for the final QC table. Null falls back to
-          min_pct_nuclear. Nuclear percentage does not depend on the TSS set,
-          so this exists for symmetry with min_cs_frip_final rather than
-          because the two must differ.
+          Nuclear-percentage threshold for the final QC table, kept for symmetry
+          with min_cs_frip_final since nuclear percentage does not depend on the
+          TSS set. Null falls back to min_pct_nuclear.
   annotation:
     type: object
     description: >
-      Annotation of the final TSSs, written to <output_dir>/annotation: each
-      TSS's class and nearest feature from program/homer/tss/gtf (tssUtils,
-      vendored in workflow/tools), bidirectional regions, per-library and
-      cross-library thick BEDs and shape tables (csrnatss shape). Off by
-      default; when enabled it runs whenever a GTF is set, and needs
-      GenomicFeatures and txdbmaker in the R environment.
+      Annotation of the final TSSs in <output_dir>/annotation, with TSS classes
+      and nearest features from program/homer/tss/gtf, bidirectional regions,
+      thick BEDs and shape tables. Off by default; when enabled it runs whenever
+      a GTF is set, and needs GenomicFeatures and txdbmaker in the R environment.
     properties:
       enable:
         type: boolean
@@ -725,15 +623,15 @@ properties:
         type: string
         default: ""
         description: >
-          Optional GFF3 of the same annotation, for gene symbols (the Name
+          Optional GFF3 of the same annotation, adding gene symbols (the Name
           attribute), transposable element copies and TE genes.
       te_id_pattern:
         type: string
         default: ""
         description: >
-          Regular expression matching the IDs of transposable element copies
-          in the GFF3 (e.g. "^AT[1-5CM]TE[0-9]+$" for TAIR); TSSs at them are
-          classed teTSS and their transcripts leave the transcript set.
+          Regular expression matching transposable element copy IDs in the GFF3
+          (e.g. "^AT[1-5CM]TE[0-9]+$" for TAIR). TSSs at these copies are classed
+          teTSS, and their transcripts are left out of the transcript set.
       te_gene_biotype:
         type: string
         default: ""

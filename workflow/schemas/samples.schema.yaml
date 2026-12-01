@@ -20,8 +20,9 @@ properties:
     default: ""
   input_control:
     description: >
-      csRNA rows only. "matched" pairs the library with exactly one input; "none" calls
-      TSSs without an input; "skip_calling" processes the library without calling TSSs.
+      csRNA rows only. "matched" (the default) pairs the library with exactly one input,
+      "none" calls TSSs without an input, and "skip_calling" processes and quantifies the
+      library without calling TSSs.
     enum:
       - "matched"
       - "none"

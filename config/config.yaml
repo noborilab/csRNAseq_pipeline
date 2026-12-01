@@ -1,4 +1,5 @@
-### Configuration parameters for the csRNAseq pipeline
+### Configuration for the csRNAseq pipeline
+### (every key is described in workflow/schemas/config.schema.yaml and docs/configuration.md)
 
 sample_table: "config/samples.tsv"
 
@@ -7,31 +8,29 @@ chrom_sizes: "/Users/gok24jef/arabidopsis/ens/chrom.sizes"
 genome_fasta: "/Users/gok24jef/arabidopsis/ens/genome.fa"
 
 program:
-  # Path to genome index for read alignment
+  # Aligner index, built from genome_fasta if it does not exist
   genome_index: "/Users/gok24jef/arabidopsis/ens/bwa/genome.fa"
   bfqutils:
-    # Sequencing adapter for trimming single-end reads
+    # 3′ adapter to trim
     sequencing_adapter: "AGATCGGAAGAGCACACGTCTGAACTCCAGTCA"
-    # gzip level (0-12) for the trimmed reads, compressed by bfqutils itself
+    # gzip level (0-12) for the trimmed reads
     compression_level: 6
-  # Number of threads for alignment per sample (will not surpass --cores)
+  # Threads per alignment job (capped by --cores)
   alignment_threads: 4
-  # Alignment program: [bwa-aln, bwa-mem, STAR, bowtie2]
+  # bwa-aln, bwa-mem, STAR, bowtie2 or hisat2 (only bwa-aln is fully tested)
   alignment_program: "bwa-aln"
-  # Should trimmed FastQ files be kept?
+  # Keep the trimmed FASTQ files and BAMs after use
   keep_trimmed_fastq: True
-  # Should BAM files be kept?
   keep_bam: True
-  # bwa aln-specific parameters:
   bwa_aln:
-    # Should intermediate .sai files be kept?
+    # Keep the intermediate .sai files
     keep_sai: True
   bwa_mem:
-    # Max gap size:
+    # Band width
     w: 0
-    # Clipping penalty:
+    # Clipping penalty
     L: 999
-    # Gap open penalty:
+    # Gap open penalty
     O: 999
   bowtie2:
     extra_params: "--sensitive"
@@ -42,117 +41,97 @@ program:
     align_ends_type: "EndToEnd"
     align_intron_max: 1
     out_filter_multimap_nmax: 1
-    # For small genomes lower this: min(14, floor(log2(genome_size_bp) / 2 - 1))
+    # Lower for small genomes: min(14, floor(log2(genome_size_bp) / 2 - 1)),
     # e.g. 12 for Arabidopsis (~135 Mb)
     genome_sa_index_nbases: 14
   homer:
     genome: "tair10"
     tagdir:
       extra_args: ""
-      # Store tag files gzipped (about a sixth of the size); HOMER run by hand on
-      # results/tagdir then needs them unpacked
+      # Gzip the tag files (about a sixth of the size); HOMER run by hand on them
+      # then needs them unpacked
       compress: false
     tss:
       size: 100
       ntagthreshold: 3
       extra_args: "-includeSingleExons"
-      # Optional gene annotation. Without it HOMER cannot pick the enrichment
-      # threshold from annotated TSSs vs exons and silently uses default_log2_fold,
-      # and the promoter-distal / stable-transcript columns become placeholders.
-      # Setting it changes your TSS calls, so compare before adopting.
+      # Gene annotation; without one HOMER falls back to default_log2_fold.
+      # Setting it changes the TSS calls, so compare before adopting it.
       gtf: ""
-      # findcsRNATSS.pl is a legacy shim for findcsRNATSR.pl. Their output is
-      # identical; TSR needs HOMER's bin on PERL5LIB, so the shim stays the default.
-      # csrnatss is a vendored C port of findcsRNATSS.pl that needs no HOMER install
-      # and takes a FASTA genome (homer/genome if it is a file, genome_fasta
-      # otherwise); with it, sensitive: true adds TSSs found without the local
-      # background filter that carry an initiator.
+      # findcsRNATSS.pl, findcsRNATSR.pl or csrnatss (the vendored C port, which
+      # needs no HOMER install); sensitive applies to csrnatss only
       program: "findcsRNATSS.pl"
       sensitive: false
-      # HOMER's own defaults, exposed so they can be tuned. pseudo_count stabilizes
-      # low-count ratios; zero input alone does not guarantee a cluster will pass.
+      # HOMER's own defaults
       pseudo_count: 1.0
       default_log2_fold: 1
       local_fold: 2
 
 
 filtering:
-  # Minimum alignment MAPQ:
+  # Minimum alignment MAPQ
   alignment_mapq: 30
   include_flags: 0
   exclude_flags: 2308
-  # Max read length allowed after merging/trimming:
+  # Maximum read length after trimming
   max_read_length: 70
   min_alignment_length: 15
   max_mismatch: 999
   tss_min_reps: 1
-  # Consensus TSSs from the calls' summits (each call's position with the most reads):
-  # summits within tss_merge_distance bp form one TSS, so nearby initiation sites stay
-  # separate. "union" merges every chain of overlapping call windows instead.
+  # Merge calls whose summits lie within tss_merge_distance bp ("summit"), or every
+  # chain of overlapping call windows ("union")
   tss_merge: summit
   tss_merge_distance: 25
   # Replicates needed by a consensus TSS that only csrnatss's sensitive calls support
   tss_sensitive_min_reps: 2
-  # TSSs (initiation sites) within this many bp on one strand form one TSS region
+  # TSSs within this many bp on one strand form one TSS region
   tss_region_gap: 100
-  # tss_min_cpm judges TSS regions (keeping all their TSSs) or single TSSs ("site")
+  # Apply tss_min_cpm to TSS regions ("region") or to single TSSs ("site")
   tss_cpm_level: region
-  # Drop libraries whose initial QC Status is FAIL from the consensus union. The union
-  # is a union, so a contaminated library's spurious clusters otherwise enter the
-  # shared set. False keeps the historical behaviour; a warning is printed either way.
+  # Leave libraries with a QC Status of FAIL out of the consensus set
   exclude_failed_from_consensus: False
-  # Read-size composition filters, both subject to tss_srna_min_reads / min_samples.
-  # (1) Known small RNA sizes. Drops clusters whose reads sit mostly in the listed
-  # lengths. Empty list disables it; [21, 22, 23, 24, 25] is a plant-specific
-  # screen to validate against known initiation sites, not proof of RNA origin.
+  # Drop TSSs whose reads are mostly in these lengths ([] disables; [21, 22, 23, 24,
+  # 25] is a plant small-RNA screen to validate against known TSSs)
   tss_srna_sizes: []
   tss_max_srna_fraction: 0.5
-  # (2) Concentration in the commonest lengths. Technical size selection can also
-  # narrow genuine initiation products. Set below 1 to enable; evaluate 0.8 with
-  # n = 2 on controls before applying it to biological comparisons.
+  # Drop TSSs concentrated in their tss_top_sizes_n commonest lengths (1 disables;
+  # 0.8 is a starting point to evaluate)
   tss_top_sizes_n: 2
   tss_max_top_sizes_fraction: 1
-  # top1..top<max> are precomputed, so tss_top_sizes_n can be retuned anywhere in that
-  # range without re-reading the tag directories.
+  # Largest tss_top_sizes_n that can be set without rereading the tag directories
   tss_top_sizes_max: 5
+  # Reads and libraries needed for either size filter to drop a TSS
   tss_srna_min_reads: 100
   tss_srna_min_samples: 1
   mask_srnas_from_bw: True
 
 files:
-  # What is root output folder for results?
-  # (QC, BEDs, quantification, TSSs, HOMER tag directories, bedGraphs, bigWigs)
+  # Results (QC, BEDs, counts, tag directories, bedGraphs, bigWigs)
   output_dir: "results"
-  # What is the root output folder for intermediate files?
-  # (Trimmed FastQ, SAI, BAM)
+  # Intermediate files (trimmed FASTQ, SAI, BAM)
   intermediate_dir: "results"
 
 qc:
   # QC plots and a page to browse them in results/qc/plots
   plots: true
-  # Exclude these chromosomes from tag directories; retain their counts for PctNuclear.
+  # Left out of the tag directories but counted for PctNuclear
   organelle_chroms: ["Pt", "Mt"]
   mirnas: "/Users/gok24jef/csRNAseq/data/Araport11_miRNA.bed"
   trnas: "/Users/gok24jef/csRNAseq/data/Araport11_pre-tRNA.bed"
-  # Stranded BED of snRNA loci, for the snRNA5pPct / tRNA5pPct precision pair.
+  # Stranded BED of snRNA loci, for snRNA5pPct
   snrnas: ""
-  # FAIL checks (technical failure; what exclude_failed_from_consensus acts on): nuclear
-  # share, small-RNA depletion against the matched input, pre-tRNA reads (with trnas),
-  # and csFRiP when above 0.
+  # FAIL checks: nuclear share, small-RNA depletion against the matched input,
+  # pre-tRNA reads (with trnas) and csFRiP (when above 0)
   min_pct_nuclear: 75
   min_s_depletion: 3
   max_pretrna_pct: 1
   min_cs_frip: 0
-  # WARN only: a learned enrichment threshold below this, and a replicate group
-  # correlating below min_repl_cor (Spearman).
+  # WARN checks: learned enrichment threshold and replicate correlation (Spearman)
   min_log2_fold: 0
   min_repl_cor: 0.8
 
-# Annotation of the final TSSs in results/annotation, when enabled and
-# program/homer/tss/gtf is set: TSS classes and nearest features, bidirectional
-# regions, thick BEDs and shape tables. Needs GenomicFeatures and txdbmaker in the R
-# environment. The GFF3 (optional) adds gene symbols and transposable elements; the
-# TE settings below are TAIR's.
+# Annotation of the final TSSs in results/annotation, which needs program/homer/tss/gtf
+# and GenomicFeatures and txdbmaker in R; the TE examples are TAIR's
 annotation:
   enable: false
   gff3: ""

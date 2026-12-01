@@ -33,7 +33,7 @@ program:
   bowtie2:
     extra_params: "--sensitive"
   hisat2:
-    extra_params: "--very-sensitive"
+    extra_params: "--very-sensitive --no-spliced-alignment --no-softclip"
   homer:
     genome: "tests/data/genome.fa"
     tagdir:
