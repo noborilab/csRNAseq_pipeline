@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-01
+
 ### Added
 - csrnatss (v0.8.1) as a TSS caller: `program/homer/tss/program: csrnatss`. It takes a
   FASTA genome, reads gzipped tag directories and needs no HOMER install.
@@ -680,7 +682,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read is forward-strand, which had crashed `rtracklayer::export.bw()`.
 - `zcat` on macOS cannot decompress `.gz` files; replaced with `gzip -dc` throughout.
 
-[Unreleased]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.8...HEAD
+[Unreleased]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.8...v0.17.0
 [0.16.8]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.7...v0.16.8
 [0.16.7]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.6...v0.16.7
 [0.16.6]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.5...v0.16.6
