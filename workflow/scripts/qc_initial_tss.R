@@ -10,13 +10,8 @@ TSS_CS <- snakemake@input[["tss_cs"]]
 TSS_IN <- snakemake@input[["tss_in"]]
 MIRNAS <- snakemake@params[["mirnas"]]
 TRNAS <- snakemake@params[["trnas"]]
-# The QC gates arrive as params rather than through snakemake@config, so that editing one
-# in the config is a change Snakemake can act on. A config value read directly inside the
-# script is invisible to every rerun trigger, so the old Status would stay on disk with
-# nothing in the log to say the new gate had been ignored.
-MIN_CS_FRIP <- as.numeric(snakemake@params[["min_cs_frip"]])
-MIN_PCT_NUCLEAR <- as.numeric(snakemake@params[["min_pct_nuclear"]])
-MIN_LOG2_FOLD <- as.numeric(snakemake@params[["min_log2_fold"]])
+# The QC thresholds arrive as params rather than through snakemake@config, so that editing one
+# in the config is a change Snakemake can act on; qc_status.R reads them.
 TSS_DIR <- trimws(snakemake@params[["tss_dir"]])
 OUT_CS <- snakemake@output[["qc_cs"]]
 OUT_IN <- snakemake@output[["qc_in"]]
@@ -195,7 +190,7 @@ if (!is.null(mirna)) {
 
 # The enrichment threshold HOMER chose for this library, out of its own stats file. With
 # an annotation it picks the threshold from the data per library and there is no flag to
-# floor it, so reading it back is the only way to gate on it. The number is the threshold
+# floor it, so reading it back is the only way to check it. The number is the threshold
 # that was in force either way: with nothing to derive one from, HOMER falls back to
 # -defaultLog2Fold and writes that value on the same line.
 #
@@ -223,37 +218,17 @@ stats_in[['Log2FoldThreshold']] <- vapply(stats_in[['Sample']], read_log2_thresh
 # HOMER wrote on that line, and a skip_calling library has no stats file at all.
 stats_cs[['Log2FoldThreshold']][!matched] <- NA_real_
 
-# Status is a bare Ok/FAIL, which says nothing about which gate tripped. StatusReason
-# names them, so a library that fails is legible without re-deriving every gate by hand.
-# A gate that cannot be evaluated counts as a failure: an NA is not evidence that the
-# library is sound. The one exception is the enrichment gate on a library with no matched
-# input, which is not evaluated at all rather than failed; InputControl says why.
-qc_status <- function(gates) {
-    fails <- do.call(cbind, lapply(gates, function(g) is.na(g) | !g))
-    colnames(fails) <- names(gates)
-    data.frame(
-        Status = ifelse(rowSums(fails) > 0, 'FAIL', 'Ok'),
-        StatusReason = apply(fails, 1, function(r) paste(names(gates)[r], collapse = ',')),
-        stringsAsFactors = FALSE
-    )
-}
-
-status <- qc_status(list(
-    csFRiP            = stats_cs[['csFRiP']]     > MIN_CS_FRIP,
-    PctNuclear        = stats_cs[['PctNuclear']] > MIN_PCT_NUCLEAR,
-    # >= rather than >, so a library using exactly the configured floor passes. That is
-    # the common case: with no annotation every library lands on default_log2_fold, which
-    # is also what this gate falls back to.
-    Log2FoldThreshold = ifelse(matched, stats_cs[['Log2FoldThreshold']] >= MIN_LOG2_FOLD, TRUE)
-))
+source(file.path(snakemake@scriptdir, "qc_status.R"))
+status <- qc_status(stats_cs, snakemake@params, matched, "TSSDetected")
 # This is the Status that acts: collect_consensus_tss reads this table, not the final
 # one, so a FAIL here can change the TSS set when exclude_failed_from_consensus is on.
 stats_cs[['Status']] <- status[['Status']]
 stats_cs[['StatusReason']] <- status[['StatusReason']]
+stats_cs[['Warnings']] <- status[['Warnings']]
 stats_cs[['InputControl']] <- unname(cs_control[stats_cs[['Sample']]])
 
 readr::write_tsv(stats_cs, OUT_CS)
 readr::write_tsv(stats_in, OUT_IN)
 
 cat('Printing summary stats:\n')
-print(cbind(stats_cs[, c('Sample', 'Status', 'StatusReason', 'PctNuclear', 'csFRiP', 'Log2FoldThreshold')], csFRiP_in = stats_in_cs[['csFRiP']]))
+print(cbind(stats_cs[, c('Sample', 'Status', 'StatusReason', 'Warnings', 'PctNuclear', 'csFRiP', 'sDepletion', 'Log2FoldThreshold')], csFRiP_in = stats_in_cs[['csFRiP']]))

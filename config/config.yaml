@@ -101,7 +101,7 @@ filtering:
   # is a union, so a contaminated library's spurious clusters otherwise enter the
   # shared set. False keeps the historical behaviour; a warning is printed either way.
   exclude_failed_from_consensus: False
-  # Read-size composition filters, both gated by tss_srna_min_reads / min_samples.
+  # Read-size composition filters, both subject to tss_srna_min_reads / min_samples.
   # (1) Known small RNA sizes. Drops clusters whose reads sit mostly in the listed
   # lengths. Empty list disables it; [21, 22, 23, 24, 25] is a plant-specific
   # screen to validate against known initiation sites, not proof of RNA origin.
@@ -136,8 +136,17 @@ qc:
   trnas: "/Users/gok24jef/csRNAseq/data/Araport11_pre-tRNA.bed"
   # Stranded BED of snRNA loci, for the snRNA5pPct / tRNA5pPct precision pair.
   snrnas: ""
-  min_cs_frip: 0.9
-  min_pct_nuclear: 90
+  # FAIL checks (technical failure; what exclude_failed_from_consensus acts on): nuclear
+  # share, small-RNA depletion against the matched input, pre-tRNA reads (with trnas),
+  # and csFRiP when above 0.
+  min_pct_nuclear: 75
+  min_s_depletion: 3
+  max_pretrna_pct: 1
+  min_cs_frip: 0
+  # WARN only: a learned enrichment threshold below this, and a replicate group
+  # correlating below min_repl_cor (Spearman).
+  min_log2_fold: 0
+  min_repl_cor: 0.8
 
 # Annotation of the final TSSs in results/annotation, when enabled and
 # program/homer/tss/gtf is set: TSS classes and nearest features, bidirectional

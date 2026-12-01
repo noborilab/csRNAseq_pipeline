@@ -28,13 +28,13 @@
 #                    on the panel had 2.5M in-TSS reads, so a fixed-depth subsample
 #                    would either discard 90% of a good library's data or return NA
 #                    for the libraries most worth judging. Among libraries that pass
-#                    the other gates it tracks a depth-matched count at rho = 0.88.
+#                    the other thresholds it tracks a depth-matched count at rho = 0.88.
 #   TSSSaturation    Good's coverage, 1 - singletons/reads: the estimated chance that
 #                    the next read comes from a fragment already seen. This is the
 #                    one to read when deciding whether more sequencing would pay.
 #                    On the RNA input series it ran 0.936 at 50 ug and 0.994 at 1 ug.
 #
-# Neither TSSChao1 nor TSSSaturation should be gated on alone. Chao1 still inflates
+# Neither TSSChao1 nor TSSSaturation should be used to set Status alone. Chao1 still inflates
 # for background-heavy libraries, and Saturation runs at rho = 0.77 against csFRiP
 # among passing libraries, so it partly restates purity. Read them beside csFRiP.
 

@@ -9,7 +9,7 @@ Usage:
     outdir    Directory where the unit mini-Snakefile wrote its outputs
     --filtered  (normalize only) Expect that the CPM filter removed some TSSs
     --expect-status   (qc_initial, qc_final) Status every library should have
-    --expect-reason   (qc_initial, qc_final) Gate name every StatusReason should name
+    --expect-reason   (qc_initial, qc_final) Threshold name every StatusReason should name
 """
 
 import csv
@@ -143,15 +143,15 @@ def assert_collect_consensus(outdir: str, expect_clusters: int = None) -> None:
     ok("No overlapping TSSs on the same strand")
 
 
-# What the fixtures should produce with the gates in tests/data/config.yaml (csFRiP and
-# nuclear gates at 0.0, so neither can fire) and min_log2_fold falling back to
-# default_log2_fold, which is 1. The enrichment thresholds in unit_fixtures/tss are real
-# values from an Arabidopsis panel: 1.686 for a sound library, 0.144 and -0.680 for two
-# that lost their capped signal.
+# What the fixtures should produce with the thresholds in tests/data/config.yaml (csFRiP and
+# nuclear thresholds at 0.0, so neither can fire) and min_log2_fold at its default of 0. The
+# enrichment thresholds in unit_fixtures/tss are real values from an Arabidopsis panel:
+# 1.686 for a sound library, 0.144 and -0.680 for two that lost their capped signal. A
+# negative learned threshold is a WARN, not a FAIL: Status, StatusReason, Warnings.
 QC_FIXTURE_STATUS = {
-    "condA_csrna1": ("Ok",   ""),
-    "condA_csrna2": ("FAIL", "Log2FoldThreshold"),
-    "condB_csrna1": ("FAIL", "Log2FoldThreshold"),
+    "condA_csrna1": ("Ok",   "", ""),
+    "condA_csrna2": ("Ok",   "", ""),
+    "condB_csrna1": ("WARN", "", "Log2FoldThreshold"),
 }
 QC_FIXTURE_THRESHOLDS = {
     "condA_csrna1": 1.6858595532089,
@@ -175,7 +175,7 @@ def check_status(path: str, expect_status: str = None,
             fail(f"{os.path.basename(path)} missing column: {col}")
     ok(f"{os.path.basename(path)} has Status and StatusReason")
 
-    # The threshold gate reads a file per library, so check the column made it across
+    # The enrichment check reads a file per library, so check the column made it across
     # before checking what it decided.
     wrong_threshold = [
         (r["Sample"], r["Log2FoldThreshold"]) for r in rows
@@ -187,10 +187,10 @@ def check_status(path: str, expect_status: str = None,
     ok("Log2FoldThreshold matches the stats fixtures")
 
     if expect_status is None:
-        # The fixture panel is built so that the threshold gate, and only it, fires.
+        # The fixture panel is built so that the threshold warning, and only it, fires.
         wrong = [
-            (r["Sample"], r["Status"], r["StatusReason"]) for r in rows
-            if (r["Status"], r["StatusReason"]) != QC_FIXTURE_STATUS[r["Sample"]]
+            (r["Sample"], r["Status"], r["StatusReason"], r.get("Warnings", "")) for r in rows
+            if (r["Status"], r["StatusReason"], r.get("Warnings", "")) != QC_FIXTURE_STATUS[r["Sample"]]
         ]
         if wrong:
             fail(f"{os.path.basename(path)}: expected {QC_FIXTURE_STATUS}, got {wrong}")
@@ -207,7 +207,7 @@ def check_status(path: str, expect_status: str = None,
                  if expect_reason not in r["StatusReason"].split(",")]
         if wrong:
             fail(f"{os.path.basename(path)}: expected {expect_reason!r} among the failed "
-                 f"gates for every library, got {wrong}")
+                 f"thresholds for every library, got {wrong}")
         ok(f"every StatusReason names {expect_reason}")
     elif expect_status == "Ok":
         noisy = [(r["Sample"], r["StatusReason"]) for r in rows if r["StatusReason"]]
@@ -482,7 +482,7 @@ if __name__ == "__main__":
     parser.add_argument("--expect-status", choices=["Ok", "FAIL"], default=None,
                         help="For qc_initial / qc_final: Status every library should have")
     parser.add_argument("--expect-reason", default=None,
-                        help="For qc_initial / qc_final: a gate name every StatusReason "
+                        help="For qc_initial / qc_final: a threshold name every StatusReason "
                              "should list")
     args = parser.parse_args()
 

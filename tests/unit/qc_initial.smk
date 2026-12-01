@@ -18,8 +18,8 @@ CS_IDS = ["condA_csrna1", "condA_csrna2", "condB_csrna1"]
 IN_IDS = ["condA_input1", "condA_input2"]
 
 
-def gate(key, fallback):
-    """The same fallback the Snakefile resolves. An explicit None test, so a gate of 0
+def qc_value(key, fallback):
+    """The same fallback the Snakefile resolves. An explicit None test, so a threshold of 0
     is not read as unset."""
     value = config["qc"].get(key)
     return fallback if value is None else value
@@ -43,13 +43,13 @@ rule test_qc_initial_tss:
     params:
         mirnas=config.get("qc", {}).get("mirnas") or "",
         trnas=config.get("qc", {}).get("trnas") or "",
-        # Gates as params, exactly as the production rule passes them.
+        # Thresholds as params, exactly as the production rule passes them.
         min_cs_frip=config["qc"]["min_cs_frip"],
         min_pct_nuclear=config["qc"]["min_pct_nuclear"],
-        min_log2_fold=gate(
-            "min_log2_fold",
-            config["program"]["homer"]["tss"].get("default_log2_fold", 1),
-        ),
+        min_log2_fold=qc_value("min_log2_fold", 0),
+        min_s_depletion=qc_value("min_s_depletion", 3),
+        max_pretrna_pct=qc_value("max_pretrna_pct", 1),
+        min_repl_cor=qc_value("min_repl_cor", 0.8),
         tss_dir=FIXTURES + "/tss",
         # condA_csrna1→condA_input1, condA_csrna2→condA_input2,
         # condB_csrna1→condA_input1 (shared via input_name)

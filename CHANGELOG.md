@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- New QC status rules, calibrated on two Arabidopsis projects with known collapsed and sound
+  libraries. FAIL now means nuclear share below 75 (`qc/min_pct_nuclear`), small-RNA
+  depletion below 3 against the matched input (`qc/min_s_depletion`) or pre-tRNA reads
+  above 1% (`qc/max_pretrna_pct`); `qc/min_cs_frip` defaults to 0 (off). A new `WARN`
+  status, with a `Warnings` column, reports a negative learned threshold
+  (`qc/min_log2_fold`, now 0), low replicate correlation (`qc/min_repl_cor`), low csFRiP,
+  low detection and libraries no FAIL check beyond nuclear share could check. Only FAIL
+  excludes libraries. Existing projects' Status changes on rerun.
+
 ### Added
 - QC plots (`qc/plots`, on by default): `qc/plots/index.html` to browse PNGs of the QC
   metrics, library sizes, read lengths, correlation, PCA, replicate agreement and
@@ -163,7 +173,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reproducibility. Three new files under `docs/` take the detail: `configuration.md` for
   the keys that need more than a schema description, `qc-metrics.md` for every QC column
   and what the numbers do not mean, and `why-these-defaults.md` for the reasoning behind
-  the defaults and the gates.
+  the defaults and the thresholds.
 - Neither the documentation nor this file refers to any particular dataset any more, and
   no example uses a real sample name.
 - `tsl/singularity.def` also installs `gawk` explicitly, and `pyyaml` and `pytest` so the
@@ -198,7 +208,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scores as more complex than a good one. Chao1 needs only singleton and doubleton
   counts, so it avoids the depth matching that would otherwise discard most of a good
   library's data, and Good's coverage answers whether more sequencing would pay. None of
-  the three is gated on.
+  the three is used to set Status.
 - `qc_five_prime` and `qc_complexity` in the validate layer's expected rules. The former
   had been missing since 0.11.0.
 
@@ -242,7 +252,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tallest bin rather than which bin it is. Of the read-length columns this is the one
   that separates library types, because a library made of one processed species
   concentrates in a few lengths while initiation over many promoters does not. Reported
-  rather than gated on, since it largely restates `PctNuclear` and `csFRiP`.
+  rather than used to set Status, since it largely restates `PctNuclear` and `csFRiP`.
 
 ### Changed
 - Corrected the 0.13.0 claim for `P20ReadLength` and `P80ReadLength`. Neither the
@@ -305,7 +315,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Sm-class snRNAs are capped Pol II transcripts, so a working library puts almost all of
   their signal on the 5' end, while tRNA 5' ends carry a monophosphate from RNase P and
   become ligation-competent as soon as the phosphatase step fails. `snRNA5pPct` is the
-  one to gate on; `tRNA5pPct` moves only in the most extreme cases and is reported as a
+  one to watch; `tRNA5pPct` moves only in the most extreme cases and is reported as a
   cross-check on which chemistry failed. Combining the two into a ratio or a difference
   is worse than `snRNA5pPct` alone.
 
@@ -349,7 +359,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tss/<sample>.stats.txt`, and offers no flag to floor it. For a library that has lost
   its capped signal it can come out at or below zero, which accepts TSSs carrying no more
   signal than their own input, and because the consensus is a union those calls propagate
-  downstream. The pipeline reads the threshold back and gates on it, reporting it as a new
+  downstream. The pipeline reads the threshold back and sets Status from it, reporting it as a new
   `Log2FoldThreshold` column in both QC tables.
 - `AlignedReads`, `BelowMapqReads` and `FilteredOutReads` in the stats and QC tables,
   between `TrimmedReads` and `TotalReads`. That gap is the largest single loss anywhere in
@@ -370,13 +380,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A documented caveat that every per-class QC figure (`PretRNAPct`, `miRNAPct`, any rRNA
   number) comes from the filtered BAM and therefore measures the unique-mapping tail of
   those species rather than their abundance.
-- `qc/min_cs_frip_final` and `qc/min_pct_nuclear_final`, gates for the final QC table.
+- `qc/min_cs_frip_final` and `qc/min_pct_nuclear_final`, thresholds for the final QC table.
   Both tables report `csFRiP` but measure it against different regions, so one number
   cannot serve both: every library's final `csFRiP` falls when the consensus shrinks, so a
-  gate tuned on the initial table goes on to flag sound libraries in the final one. Unset
+  threshold tuned on the initial table goes on to flag sound libraries in the final one. Unset
   by default, falling back to `min_cs_frip` and `min_pct_nuclear`.
-- `StatusReason` in both csRNA QC tables, naming the gates that tripped. `Status` alone
-  said only Ok or FAIL, which is opaque once more than one gate is in play.
+- `StatusReason` in both csRNA QC tables, naming the thresholds that tripped. `Status` alone
+  said only Ok or FAIL, which is opaque once more than one threshold is in play.
 - `StatusBasis` in both csRNA QC tables, recording that `collect_consensus_tss` consumes
   the initial `Status` and nothing consumes the final one. Removed again in 0.12.0.
 
@@ -401,11 +411,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Editing `qc/min_cs_frip` or `qc/min_pct_nuclear` and rerunning was a silent no-op. Both
   reached the QC scripts through `snakemake@config`, which no rerun trigger can see, so
-  the stale `Status` stayed on disk with nothing in the log to say the new gate had been
+  the stale `Status` stayed on disk with nothing in the log to say the new threshold had been
   ignored. Both now arrive as rule params, which `--rerun-triggers params` acts on.
   `collect_consensus_tss.R` had the same bug for `filtering/tss_min_reps`. No
   `snakemake@config` read is left in any script.
-- A QC gate that cannot be evaluated, an `NA` `csFRiP` from a library with no nuclear
+- A QC threshold that cannot be evaluated, an `NA` `csFRiP` from a library with no nuclear
   reads, left `Status` as `NA`, which `collect_consensus_tss` treated as neither Ok nor
   FAIL. It now counts as a failure, named in `StatusReason`.
 - The documentation pointed at `qc/qc_final_cs.txt` and `qc/qc_final_in.txt`; both have
@@ -514,7 +524,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tss_top_sizes_n` commonest read lengths, 2 by default. Genuine initiation is
   heterogeneous and spreads over tens of lengths, while a discretely processed RNA with
   fixed 5' and 3' ends puts nearly everything into one or two. It catches contaminants
-  that fall outside any small RNA size class. Gated by the existing `tss_srna_min_reads`
+  that fall outside any small RNA size class. Subject to the existing `tss_srna_min_reads`
   and `tss_srna_min_samples`, whose descriptions now say they govern both size filters.
 - `tss.consensus.sizes.txt` gains a `.topn` column per library. Columns are written on
   demand: `.reads` always, `.srna` only when `tss_srna_sizes` is set, `.topn` only when

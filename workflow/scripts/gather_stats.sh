@@ -57,8 +57,8 @@ for i in "$@"; do
     # concentrates; initiation spread over real promoters does not.
     #
     # This is not independent evidence. It runs at r = -0.92 against PctNuclear and
-    # -0.74 against csFRiP on that panel, so it is largely restating gates the table
-    # already has, and it is reported rather than gated on.
+    # -0.74 against csFRiP on that panel, so it is largely restating thresholds the table
+    # already has, and it is reported rather than used to set Status.
     #
     # P20 and P80 describe the rest of the shape. Neither separates library types on its
     # own, and neither does the spread between them: size selection moves all three

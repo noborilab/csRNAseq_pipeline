@@ -30,7 +30,7 @@ rule test_aln_summary:
     params:
         awk=workflow.basedir + "/../../workflow/scripts/aln_summary.awk",
     shell:
-        # Gates chosen so every branch fires: maxmm=2 fails one record, minlen=15 fails
+        # Thresholds chosen so every branch fires: maxmm=2 fails one record, minlen=15 fails
         # another, mapq=30 fails three. unmapped_n=2 keeps two of the three unmapped
         # reads, so the cap is exercised rather than just the write; belowmapq_n=3 keeps
         # all three below-MAPQ reads, so the reverse-strand one is included and the

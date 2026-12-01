@@ -249,7 +249,7 @@ run_unit_smk() {
 
     if [[ "$rule_name" == "qc_initial" ]]; then
         # Drop the enrichment floor below the worst fixture threshold (-0.680). Every
-        # library then passes, which is what shows the gate is the configured number
+        # library then passes, which is what shows the threshold is the configured number
         # rather than a constant, and that the two failures above were its work.
         local tmp11 cfg11
         tmp11=$(mktemp -d)
@@ -264,13 +264,13 @@ run_unit_smk() {
             --quiet 2>&1 || rc=1
         python tests/e2e/unit_assertions.py qc_initial "$tmp11" --expect-status Ok || rc=1
 
-        # And editing a gate must make Snakemake rerun the rule at all. This is the item
+        # And editing a threshold must make Snakemake rerun the rule at all. This is the item
         # most worth a regression test, because the failure mode is silence: while the
-        # gates reached the script through snakemake@config, no rerun trigger could see
-        # them, so a new gate left the old Status on disk without a word in the log.
+        # thresholds reached the script through snakemake@config, no rerun trigger could see
+        # them, so a new threshold left the old Status on disk without a word in the log.
         local dry cfg_moved
         echo ""
-        echo "--- qc_initial (a changed gate must trigger a rerun) ---"
+        echo "--- qc_initial (a changed threshold must trigger a rerun) ---"
         dry=$(snakemake -s "$smk" --configfile "$cfg" \
             --config "test_outdir=$tmp" --cores 1 -n 2>&1) || rc=1
         if grep -q "test_qc_initial_tss" <<< "$dry"; then
@@ -283,9 +283,9 @@ run_unit_smk() {
         dry=$(snakemake -s "$smk" --configfile "$cfg_moved" \
             --config "test_outdir=$tmp" --cores 1 -n 2>&1) || rc=1
         if grep -q "test_qc_initial_tss" <<< "$dry"; then
-            echo "  ok  changed gate: the rule is scheduled to rerun"
+            echo "  ok  changed threshold: the rule is scheduled to rerun"
         else
-            echo "  FAIL: changing qc/min_log2_fold did not schedule a rerun; the gate is" >&2
+            echo "  FAIL: changing qc/min_log2_fold did not schedule a rerun; the threshold is" >&2
             echo "        not reaching the rule as a param" >&2
             rc=1
         fi
@@ -294,18 +294,18 @@ run_unit_smk() {
 
     if [[ "$rule_name" == "qc_final" ]]; then
         # The default run leaves min_cs_frip_final unset, which is the path every existing
-        # config takes: the final gate falls back to the initial one and nothing changes.
+        # config takes: the final threshold falls back to the initial one and nothing changes.
         # Both default runs are asserted against the fixture panel by the plain
-        # invocation above, which is where the enrichment-threshold gate is checked.
+        # invocation above, which is where the enrichment threshold is checked.
 
-        # Then set the final gate away from the initial one. The two tables measure csFRiP
+        # Then set the final threshold away from the initial one. The two tables measure csFRiP
         # against different TSS sets, so disagreeing is the point rather than a fault.
         local tmp10 cfg10
         tmp10=$(mktemp -d)
         cfg10=$(make_cfg "$tmp10" "$tmp10" "$tmp10/index/genome.fa" --min-cs-frip-final 0.99)
         trap "rm -rf $tmp10 $cfg10" EXIT
         echo ""
-        echo "--- qc_final (min_cs_frip_final 0.99 against an initial gate of 0.0) ---"
+        echo "--- qc_final (min_cs_frip_final 0.99 against an initial threshold of 0.0) ---"
         snakemake -s "$smk" \
             --configfile "$cfg10" \
             --config "test_outdir=$tmp10" \

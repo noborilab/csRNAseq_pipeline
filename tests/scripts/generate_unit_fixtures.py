@@ -183,7 +183,7 @@ PER_SAMPLE_TSS = {
 }
 
 
-# ── Initial QC table, for the consensus QC gate ────────────────────────────────
+# ── Initial QC table, for the consensus QC threshold ────────────────────────────────
 QC_INITIAL_CS = [
     ("condA_csrna1", "Ok"),
     ("condA_csrna2", "Ok"),
@@ -197,11 +197,11 @@ def write_qc_initial_cs(path):
         for sample, status in QC_INITIAL_CS:
             fh.write(f"{sample}\t{status}\n")
 
-# ── Per-library HOMER stats files, for the enrichment-threshold gate ───────────
+# ── Per-library HOMER stats files, for the enrichment-threshold check ───────────
 # The three csRNA thresholds are real values from an Arabidopsis panel: 1.686 is what
 # HOMER picks for a sound library, while 0.144 and -0.680 are what it picks for libraries
 # that have lost their capped signal. A negative threshold accepts clusters carrying less
-# signal than their own input, so with the gate falling back to default_log2_fold (1) the
+# signal than their own input, so with the threshold falling back to default_log2_fold (1) the
 # first library passes and the other two fail.
 LOG2_THRESHOLDS = {
     "condA_csrna1": 1.6858595532089,

@@ -164,7 +164,7 @@ class TestConfigSchema:
         with pytest.raises(Exception):
             validate(cfg, CONFIG_SCHEMA)
 
-    def test_consensus_qc_gate_and_top_max_accepted(self):
+    def test_consensus_qc_threshold_and_top_max_accepted(self):
         """exclude_failed_from_consensus and tss_top_sizes_max validate."""
         from snakemake.utils import validate
         with open(os.path.join(REPO, "tests", "data", "config.yaml")) as fh:

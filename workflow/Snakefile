@@ -220,36 +220,36 @@ _fa = [str(config["program"]["homer"].get("genome") or ""), str(config.get("geno
 SHAPE_GENOME = next((g for g in _fa if g and os.path.isfile(g)), "")
 
 
-# QC gates are resolved here and handed to the two QC rules as params, never read from
+# QC thresholds are resolved here and handed to the two QC rules as params, never read from
 # snakemake@config inside the scripts. A config value reached that way is invisible to
 # Snakemake: mtime sees no changed file, input sees no changed input, and
 # --rerun-triggers params cannot help because the value is in no params dict, so editing
-# a gate and rerunning silently leaves the old Status on disk.
-def resolve_gate(key, fallback):
+# a threshold and rerunning silently leaves the old Status on disk.
+def resolve_qc_threshold(key, fallback):
     """Return config["qc"][key], or fallback when it is unset.
 
-    An explicit None test rather than `or`, so a gate deliberately set to 0 is not
+    An explicit None test rather than `or`, so a threshold deliberately set to 0 is not
     silently replaced by the fallback.
     """
     value = config["qc"].get(key)
     return fallback if value is None else value
 
 
-MIN_CS_FRIP = config["qc"]["min_cs_frip"]
-MIN_PCT_NUCLEAR = config["qc"]["min_pct_nuclear"]
+MIN_CS_FRIP = resolve_qc_threshold("min_cs_frip", 0)
+MIN_PCT_NUCLEAR = resolve_qc_threshold("min_pct_nuclear", 75)
+MIN_S_DEPLETION = resolve_qc_threshold("min_s_depletion", 3)
+MAX_PRETRNA_PCT = resolve_qc_threshold("max_pretrna_pct", 1)
+MIN_REPL_COR = resolve_qc_threshold("min_repl_cor", 0.8)
 # The final QC measures csFRiP against tss.final.bed rather than the initial merged set,
-# so the two tables need their own gates: every library's csFRiP drops when the consensus
-# shrinks, and a gate tuned on the initial table then flags libraries whose only fault is
+# so the two tables need their own thresholds: every library's csFRiP drops when the consensus
+# shrinks, and a threshold tuned on the initial table then flags libraries whose only fault is
 # that the set they are measured against got smaller.
-MIN_CS_FRIP_FINAL = resolve_gate("min_cs_frip_final", MIN_CS_FRIP)
-MIN_PCT_NUCLEAR_FINAL = resolve_gate("min_pct_nuclear_final", MIN_PCT_NUCLEAR)
-# HOMER chooses the enrichment threshold per library when it has an annotation, and no
-# flag floors it, so the floor lives here: a library whose chosen threshold is below this
-# fails the configured QC policy. Falling back to default_log2_fold is conservative,
-# not a statistical requirement or proof that the library failed biochemically.
-MIN_LOG2_FOLD = resolve_gate(
-    "min_log2_fold", config["program"]["homer"]["tss"]["default_log2_fold"]
-)
+MIN_CS_FRIP_FINAL = resolve_qc_threshold("min_cs_frip_final", MIN_CS_FRIP)
+MIN_PCT_NUCLEAR_FINAL = resolve_qc_threshold("min_pct_nuclear_final", MIN_PCT_NUCLEAR)
+# The caller learns the enrichment threshold per library when it has an annotation. One
+# below this (by default 0, so calls below their input are accepted) is a WARN: the
+# threshold depends on the input library and the biology as much as on the csRNA library.
+MIN_LOG2_FOLD = resolve_qc_threshold("min_log2_fold", 0)
 
 
 def index_sentinel(aln, index):
@@ -1187,6 +1187,8 @@ rule qc_initial_tss:
         tss_stats=list(
             (OUTPUT_DIR + "/tss/") + s + ".stats.txt" for s in CALL_IDS
         ),
+        # Sourced by the script, so Snakemake would not otherwise see it change.
+        status_code=str(Path(workflow.current_basedir) / "scripts" / "qc_status.R"),
     output:
         qc_cs=OUTPUT_DIR + "/qc/qc_initial_cs.txt",
         qc_in=OUTPUT_DIR + "/qc/qc_initial_in.txt",
@@ -1199,6 +1201,9 @@ rule qc_initial_tss:
         min_cs_frip=MIN_CS_FRIP,
         min_pct_nuclear=MIN_PCT_NUCLEAR,
         min_log2_fold=MIN_LOG2_FOLD,
+        min_s_depletion=MIN_S_DEPLETION,
+        max_pretrna_pct=MAX_PRETRNA_PCT,
+        min_repl_cor=MIN_REPL_COR,
         tss_dir=OUTPUT_DIR + "/tss",
         cs_ids=" ".join(list(sampletab["id"][sampletab["sample_type"] == "csrna"])),
         paired_in_ids=paired_in_ids(),
@@ -1417,6 +1422,9 @@ rule qc_plots:
         min_cs_frip=MIN_CS_FRIP_FINAL,
         min_pct_nuclear=MIN_PCT_NUCLEAR_FINAL,
         min_log2_fold=MIN_LOG2_FOLD,
+        min_s_depletion=MIN_S_DEPLETION,
+        max_pretrna_pct=MAX_PRETRNA_PCT,
+        min_repl_cor=MIN_REPL_COR,
         fasta=SHAPE_GENOME,
         gtf=TSS_GTF,
         tagdir_dir=OUTPUT_DIR + "/tagdir",
@@ -1803,6 +1811,7 @@ rule qc_final_tss:
             (OUTPUT_DIR + "/qc/") + s + ".complexity.txt"
             for s in sampletab["id"][sampletab["sample_type"] == "csrna"]
         ),
+        status_code=str(Path(workflow.current_basedir) / "scripts" / "qc_status.R"),
     output:
         qc_cs=OUTPUT_DIR + "/qc_final_cs.txt",
         qc_in=OUTPUT_DIR + "/qc_final_in.txt",
@@ -1818,10 +1827,13 @@ rule qc_final_tss:
         snrnas=config.get("qc", {}).get("snrnas") or "",
         min_cs_frip=MIN_CS_FRIP_FINAL,
         min_pct_nuclear=MIN_PCT_NUCLEAR_FINAL,
-        # Not a final-specific gate: the threshold HOMER chose is a property of the
-        # library, not of the TSS set being measured, so both tables gate it the same way
+        # Not a final-specific threshold: the threshold HOMER chose is a property of the
+        # library, not of the TSS set being measured, so both tables treat it the same way
         # and agree on why a library failed.
         min_log2_fold=MIN_LOG2_FOLD,
+        min_s_depletion=MIN_S_DEPLETION,
+        max_pretrna_pct=MAX_PRETRNA_PCT,
+        min_repl_cor=MIN_REPL_COR,
         tss_dir=OUTPUT_DIR + "/tss",
     script:
         "scripts/qc_final_tss.R"

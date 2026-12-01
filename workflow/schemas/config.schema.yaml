@@ -535,7 +535,7 @@ properties:
           Minimum reads a csRNA library must have in a cluster before that
           library's size composition is allowed to judge it. Libraries below the
           threshold do not vote, so a handful of stray reads cannot remove a
-          cluster. Gates both size-composition filters (tss_srna_sizes and
+          cluster. Applies to both size-composition filters (tss_srna_sizes and
           tss_max_top_sizes_fraction). Size composition is estimated from few
           reads at weakly expressed clusters, so a low floor costs specificity:
           the top-lengths flag rate runs 2.4% at 30-50 reads per cluster against
@@ -551,7 +551,7 @@ properties:
           any single library, which is the sensitive choice when libraries
           differ in size selection (a 40-80 nt library cannot see a 24 nt
           population that a 20-80 nt library shows plainly). Raise it to demand
-          agreement across libraries. Gates both size-composition filters
+          agreement across libraries. Applies to both size-composition filters
           (tss_srna_sizes and tss_max_top_sizes_fraction).
       exclude_failed_from_consensus:
         type: boolean
@@ -650,39 +650,53 @@ properties:
           Leave blank to skip.
       min_cs_frip:
         type: number
-        default: 0.9
+        default: 0
         description: >
-          Minimum Fraction of Reads in Peaks (FRiP) for a csRNA sample to
-          pass QC. FRiP measures what fraction of nuclear reads fall within
-          called TSSs. The default 0.9 is a configurable heuristic, not a universal
-          purity threshold; calibrate it against controls and the region set.
+          FAIL check: minimum fraction of nuclear reads in called TSSs. 0 (the
+          default) turns it off: csFRiP overlapped between sound and collapsed
+          libraries in the Arabidopsis projects the thresholds were calibrated on.
       min_pct_nuclear:
         type: number
-        default: 90
+        default: 75
         description: >
-          Minimum percentage of aligned reads originating from nuclear
-          chromosomes (i.e. not mitochondrial or plastid). Low values
-          indicate organellar contamination.
+          FAIL check: minimum percentage of reads on nuclear chromosomes; lower
+          values mean organellar contamination. Sound libraries had 79 to 98,
+          collapsed ones 40 to 69.
+      min_s_depletion:
+        type: number
+        default: 3
+        description: >
+          FAIL check, for libraries with a matched input: minimum depletion of
+          small-RNA signal against the input (sDepletion). Sound libraries had
+          5.3 to 35, collapsed ones 0.97 to 1.5.
+      max_pretrna_pct:
+        type: number
+        default: 1
+        description: >
+          FAIL check, with qc/trnas: maximum pre-tRNA reads as a percentage of
+          pre-tRNA reads plus reads in TSSs (uncapped RNA). Sound libraries had
+          0.12 to 0.79, collapsed ones 1.4 to 5.9.
       min_log2_fold:
         type: ["number", "null"]
-        default: null
+        default: 0
         description: >
-          Minimum enrichment threshold a library's TSS calling may use before the
-          library fails QC. With an annotation, HOMER chooses this threshold per
-          library from the data and writes it to tss/<sample>.stats.txt as
-          "log2 fold vs. input"; there is no flag to floor it. Low values can
-          indicate weak signal/background separation, but also depend on annotation
-          and input composition. A failed gate is not proof that all calls are false.
-          Null falls back to program/homer/tss/default_log2_fold as a conservative
-          policy choice. Set a number to use an independently calibrated bound.
+          WARN when the enrichment threshold the caller learned for a library is
+          below this (by default when calls below their input are accepted). The
+          learned threshold depends on the input library and the biology as much
+          as on the csRNA library, so it does not fail a library.
+      min_repl_cor:
+        type: number
+        default: 0.8
+        description: >
+          WARN when a replicate group's lowest Spearman correlation is below this.
       min_cs_frip_final:
         type: ["number", "null"]
         default: null
         description: >
-          csFRiP gate for the final QC table, which measures csFRiP against
+          csFRiP threshold for the final QC table, which measures csFRiP against
           tss.final.bed rather than the initial merged TSS set. The two are
           different measurements, so one number cannot serve both: every
-          library's csFRiP falls when the consensus set shrinks, and a gate
+          library's csFRiP falls when the consensus set shrinks, and a threshold
           tuned on the initial table therefore flags sound libraries in the
           final one. Null falls back to min_cs_frip, which is the behaviour
           before this key existed.
@@ -690,7 +704,7 @@ properties:
         type: ["number", "null"]
         default: null
         description: >
-          Nuclear-percentage gate for the final QC table. Null falls back to
+          Nuclear-percentage threshold for the final QC table. Null falls back to
           min_pct_nuclear. Nuclear percentage does not depend on the TSS set,
           so this exists for symmetry with min_cs_frip_final rather than
           because the two must differ.

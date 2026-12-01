@@ -17,10 +17,10 @@ CS_IDS = ["condA_csrna1", "condA_csrna2", "condB_csrna1"]
 IN_IDS = ["condA_input1", "condA_input2"]
 
 
-def gate(key, fallback):
-    """The same fallback the Snakefile resolves: a final gate left unset uses the
+def qc_value(key, fallback):
+    """The same fallback the Snakefile resolves: a final threshold left unset uses the
     initial one, so an existing config behaves exactly as it did before the final
-    gates existed. An explicit None test, so a gate of 0 is not read as unset."""
+    thresholds existed. An explicit None test, so a threshold of 0 is not read as unset."""
     value = config["qc"].get(key)
     return fallback if value is None else value
 
@@ -79,12 +79,12 @@ rule test_qc_final_tss:
         input_controls="matched matched matched",
         mirnas=config.get("qc", {}).get("mirnas") or "",
         trnas=config.get("qc", {}).get("trnas") or "",
-        min_cs_frip=gate("min_cs_frip_final", config["qc"]["min_cs_frip"]),
-        min_pct_nuclear=gate("min_pct_nuclear_final", config["qc"]["min_pct_nuclear"]),
-        min_log2_fold=gate(
-            "min_log2_fold",
-            config["program"]["homer"]["tss"].get("default_log2_fold", 1),
-        ),
+        min_cs_frip=qc_value("min_cs_frip_final", config["qc"]["min_cs_frip"]),
+        min_pct_nuclear=qc_value("min_pct_nuclear_final", config["qc"]["min_pct_nuclear"]),
+        min_log2_fold=qc_value("min_log2_fold", 0),
+        min_s_depletion=qc_value("min_s_depletion", 3),
+        max_pretrna_pct=qc_value("max_pretrna_pct", 1),
+        min_repl_cor=qc_value("min_repl_cor", 0.8),
         tss_dir=FIXTURES + "/tss",
     script:
         "../../workflow/scripts/qc_final_tss.R"

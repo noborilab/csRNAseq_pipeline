@@ -99,8 +99,9 @@ covers each of them properly.
 | `program / homer / tss / pseudo_count`, `default_log2_fold`, `local_fold` | HOMER's own thresholds, exposed | HOMER's values |
 | `program / homer / tss / program`, `sensitive` | The TSS caller (`findcsRNATSS.pl`, `findcsRNATSR.pl` or the vendored `csrnatss`), and with csrnatss its sensitive tier | `findcsRNATSS.pl`, `false` |
 | `qc / organelle_chroms` | Chromosomes treated as organellar when computing `PctNuclear` | `["Pt", "Mt"]` |
-| `qc / min_cs_frip`, `min_pct_nuclear`, `min_log2_fold` | Gates behind `Status` in the initial QC table, which is the table that can change a run | 0.9, 90, unset |
-| `qc / min_cs_frip_final`, `min_pct_nuclear_final` | Gates for the final QC table, which measures a different region and so needs its own | fall back to the above |
+| `qc / min_pct_nuclear`, `min_s_depletion`, `max_pretrna_pct`, `min_cs_frip` | FAIL checks behind `Status` in the initial QC table, the one that can change a run (`min_cs_frip` 0 is off) | 75, 3, 1, 0 |
+| `qc / min_log2_fold`, `min_repl_cor` | WARN only: a learned enrichment threshold, and a replicate group's correlation, below these | 0, 0.8 |
+| `qc / min_cs_frip_final`, `min_pct_nuclear_final` | Thresholds for the final QC table, which measures a different region and so needs its own | fall back to the above |
 | `filtering / exclude_failed_from_consensus` | Keep a failed library's clusters out of the consensus union | `False` |
 | `filtering / tss_min_reps` | Replicates a TSS must appear in to enter the consensus set | 1 |
 | `filtering / tss_merge`, `tss_merge_distance` | Merge the libraries' calls on their summits (calls whose summits lie within the distance form one TSS) or as the union of overlapping windows | `summit`, 25 |
@@ -127,7 +128,7 @@ covers each of them properly.
 | `gather_stats` | Read counts, organellar counts, read-length summary and tag frequencies from the tag directories, plus the alignment loss from the per-library summaries. |
 | `merge_initial_tss` | Strand-aware merge of the per-library TSS BEDs, dropping chromosomes absent from `chrom_sizes`. |
 | `quantify_initial_{cs,in}_tss` | Quantification of the merged sets in every library, by `scripts/count_tags.sh`. |
-| `qc_initial_tss` | The initial QC table, and the `Status` gates that can change the run. |
+| `qc_initial_tss` | The initial QC table, and the `Status` thresholds that can change the run. |
 | `tss_summits` | The summit of each csRNA call (the position with the most reads on its strand), one job per library, by `scripts/tss_summits.sh`. |
 | `collect_consensus_tss` | The consensus set, requiring detection in `tss_min_reps` replicates. Calls are merged on their summits by default, so nearby initiation sites stay separate; narrow TSSs are padded, and those over miRNA or pre-tRNA loci removed. |
 | `quantify_final_tss` | Quantification of the consensus set in the csRNA libraries. |
@@ -162,9 +163,9 @@ files under `qc/`.
 | `tss.consensus.sizes.txt` | Per library and cluster: total reads, reads at `tss_srna_sizes` lengths, and the share held by the 1 to `tss_top_sizes_max` commonest lengths. Holds cluster names alone while both size filters are off, since nothing then reads the tag directories. |
 | `bw/{sample}.rpm.{pos,neg}.bw` | BigWigs scaled by TMMwsp-adjusted retained-TSS library sizes, one per strand. Reverse-strand scores are negative; `rpm` is a legacy filename label. |
 | `qc_final_{cs,in}.txt` | Per-library QC on the filtered set. |
-| `qc/qc_initial_{cs,in}.txt` | Per-library QC on the merged initial set, and the source of the `Status` that gates the consensus. |
+| `qc/qc_initial_{cs,in}.txt` | Per-library QC on the merged initial set, and the source of the `Status` that decides which libraries leave the consensus. |
 | `run_info.txt` | Provenance for the run. |
-| `qc/plots/index.html` | A page to browse the QC plots: QC metrics against their gates, library sizes and TMM factors, read lengths, correlation and PCA, replicate scatters and detection across libraries; and per csRNA library its read lengths against its input, TSS classes, enrichment over input, initiator and nucleotide composition, signal at annotated TSSs and TSS shape. The same plots are in `summary.pdf` and `{sample}.pdf`. |
+| `qc/plots/index.html` | A page to browse the QC plots: QC metrics against their thresholds, library sizes and TMM factors, read lengths, correlation and PCA, replicate scatters and detection across libraries; and per csRNA library its read lengths against its input, TSS classes, enrichment over input, initiator and nucleotide composition, signal at annotated TSSs and TSS shape. The same plots are in `summary.pdf` and `{sample}.pdf`. |
 | `annotation/tss.final.anno.txt` | With `annotation / enable`: each final TSS's class (`pcTSS`, `ncTSS`, `teTSS`), location relative to the nearest feature, the feature and its symbol, divergent partner, and CPM in every library. |
 | `annotation/bidir.ncTSS.bed`, `bidir.filt.minimal.bed`, `bidir.filt.minimal_strict.bed` | Bidirectional non-coding TSS regions, and their narrow inner-peak versions (all, and 100 to 600 bp wide). |
 | `annotation/tss.final.thick_{max,median}[.size1].bed`, `annotation/bed_thick/{sample}.tss.thick_{q1_q9,q2_q8,q5}.bed` | Thick BEDs: the cross-library peak (the library with the highest peak, or the median peak position), and per library the 10 to 90, 20 to 80 percentile and median spans of TSSs at `annotation / thick_min_cpm` or more. |
@@ -198,7 +199,9 @@ files differ only where a tool records its own command line, absolute paths incl
 - [`docs/qc-metrics.md`](docs/qc-metrics.md), every QC column, what the numbers do not
   mean, and the supporting files under `qc/`.
 - [`docs/why-these-defaults.md`](docs/why-these-defaults.md), the measurements behind the
-  defaults and gates.
+  defaults and thresholds.
+- [`docs/qc-calibration.md`](docs/qc-calibration.md), the protocol tests and libraries behind the QC
+  cutoffs and TSS-calling thresholds.
 - [`tests/README.md`](tests/README.md), the test suite and its fixtures.
 - `CHANGELOG.md`, what changed and why, release by release.
 

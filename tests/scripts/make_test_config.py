@@ -42,7 +42,7 @@ def main():
     p.add_argument("--exclude-failed", action="store_true",
                    help="Set filtering.exclude_failed_from_consensus")
     p.add_argument("--min-cs-frip", type=float, default=None,
-                   help="Set qc/min_cs_frip (the initial-table csFRiP gate)")
+                   help="Set qc/min_cs_frip (the initial-table csFRiP threshold)")
     p.add_argument("--min-cs-frip-final", type=float, default=None,
                    help="Set qc/min_cs_frip_final (unset means fall back to min_cs_frip)")
     p.add_argument("--min-pct-nuclear-final", type=float, default=None,

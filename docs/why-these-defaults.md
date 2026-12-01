@@ -1,6 +1,6 @@
 # Why these defaults
 
-This file explains why the defaults and the QC gates have the values they do, which is
+This file explains why the defaults and the QC thresholds have the values they do, which is
 the one thing neither the schema nor the config comments have room for. It deliberately
 carries no measurements, so nothing here depends on a particular dataset. The release
 entry in `CHANGELOG.md` records what prompted each choice at the time.
@@ -33,17 +33,15 @@ While checking whether an annotation took effect, ignore the `Skipping TSS assig
 inside HOMER wanting a full HOMER genome directory for their own TSS-distance annotation
 and appears either way. The TP and FP counts are the signal.
 
-## Why `qc / min_log2_fold` exists
+## Why a low learned threshold is a warning, not a failure
 
 A low annotation-derived threshold can flag weak separation of initiation signal from
-background. It can also reflect the annotation, input composition or biological context;
-it does not prove that every accepted locus is false. The threshold belongs to the
-library-level calling procedure and is not the enrichment of every individual cluster.
-
-The pipeline reports this threshold and can fail a library under a configured policy.
-Using `default_log2_fold` as the fallback floor is conservative, not a statistical rule
-that learned thresholds must be stricter than fixed ones. Calibrate against controls and
-inspect other QC before excluding a library.
+background, but it also reflects the input library, the annotation and the biology, and
+it moves between replicates of one sample. It does not identify a failed library on its
+own, so `qc / min_log2_fold` only warns, by default when the threshold is below 0 and the
+caller therefore accepts calls with less signal than their input. Libraries fail on
+measurements of the library itself: nuclear share, small-RNA depletion and pre-tRNA reads.
+[Where the QC cutoffs and TSS-calling thresholds come from](qc-calibration.md) gives the numbers behind this.
 
 ## Why one failed library matters to everything
 
@@ -54,7 +52,7 @@ the final set on its own. That is what `exclude_failed_from_consensus` is for, a
 `tss_min_reps: 2` is worth considering alongside it so that no one library can inject a
 TSS that no other library supports.
 
-## Why the final QC gates are separate from the initial ones
+## Why the final QC thresholds are separate from the initial ones
 
 Both QC tables report `csFRiP`, but the initial table measures it against the merged
 initial TSS set and the final table against `tss.final.bed`. Every library's `csFRiP`
@@ -62,7 +60,8 @@ falls when the set behind it shrinks, purely because that set is smaller, so a t
 tuned to flag exactly the collapsed libraries in the initial table will flag sound
 libraries in the final one. `min_cs_frip_final` and `min_pct_nuclear_final` exist so you
 can set the two independently, and each falls back to its initial counterpart when you
-leave it unset.
+leave it unset. csFRiP is not checked by default, since it did not separate collapsed
+libraries from sound ones.
 
 ## Why keeping samples of discarded reads is worth the disk
 
@@ -111,7 +110,7 @@ library compared against its own matched input is the comparison that works.
 length and the winning bin flips between replicates of the same condition.
 `ModeReadFraction`, the height of that bin, is the one that separates, because a library
 made largely of one processed species concentrates in a few lengths while initiation
-spread over thousands of promoters does not. Nothing gates on it, both because it is a
+spread over thousands of promoters does not. Nothing sets Status from it, both because it is a
 shape statistic rather than a measurement of purity and because it largely restates
 `PctNuclear` and `csFRiP`.
 
@@ -133,7 +132,7 @@ discards most of a good library's data or refuses to answer for the libraries mo
 judging. Chao1 uses singleton and doubleton fragment-pattern counts to estimate unseen
 patterns under sampling assumptions. Good's coverage estimates the chance of seeing a
 previously observed pattern, not the chance of discovering a new molecule or locus.
-Neither replaces matched-depth comparisons or a library-complexity experiment. Nothing gates on any of the three, partly because Chao1 still inflates for
+Neither replaces matched-depth comparisons or a library-complexity experiment. Nothing sets Status from any of the three, partly because Chao1 still inflates for
 background-heavy libraries and partly because saturation restates purity to a degree.
 
 ## Why `snRNA5pPct` is the one to watch and `tRNA5pPct` is not
@@ -144,7 +143,7 @@ or failed depletion, but can also reflect annotation and RNA processing. It is n
 specific biochemical diagnosis of phosphatase failure. tRNA-end signal can provide
 complementary evidence, subject to mature versus precursor annotation and mapping bias.
 
-Interpret both alongside matched input and preparation controls. Neither metric gates
+Interpret both alongside matched input and preparation controls. Neither metric sets Status in
 the workflow, and their diagnostic value must be established in the organism and
 library preparation being studied.
 

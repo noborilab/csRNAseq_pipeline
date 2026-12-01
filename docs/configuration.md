@@ -4,7 +4,7 @@ Snakemake validates `config/config.yaml` against `workflow/schemas/config.schema
 which carries a description and a default for every key. The entries below are the ones
 where that description alone does not really tell you what to set.
 [why-these-defaults.md](why-these-defaults.md) explains the reasoning behind the
-defaults and the QC gates.
+defaults and the QC thresholds.
 
 ## `sample_table`
 
@@ -33,7 +33,7 @@ optional columns are `replicate`, `read_r2`, `input_name` and `input_control`.
     input would have removed. The library contributes to the consensus like any other
     (a warning lists such libraries at startup). Its input-derived QC columns
     (`InputCappedPct`, `csEnrichment`, `sDepletion`, `PhosEfficiency`, `miRNADepletion`)
-    and `Log2FoldThreshold` read `NA`, the `qc / min_log2_fold` gate is skipped for it
+    and `Log2FoldThreshold` read `NA`, the `qc / min_log2_fold` threshold is skipped for it
     rather than failed, and `filtering / tss_min_cs_in_ratio` leaves it out, so
     `tss_min_ratio_samples` counts paired libraries only. A run with no paired library
     at all stops if that ratio filter is on.
@@ -195,7 +195,7 @@ libraries of one sample.
 
 The consensus set is a union, so a library that fails QC does not merely have poor
 numbers of its own: its calls enter the shared set and everything downstream
-quantifies them, including any false calls. A failed QC gate does not itself label
+quantifies them, including any false calls. Failing a QC threshold does not itself label
 individual loci as false. Set this to drop failed libraries from the union. It
 defaults to `False`, and the pipeline prints a warning that names the offending
 libraries either way.
@@ -205,12 +205,9 @@ filtering:
   exclude_failed_from_consensus: true
 ```
 
-`Status` is FAIL when `csFRiP` is below `qc / min_cs_frip`, nuclear percentage is below
-`qc / min_pct_nuclear`, or the enrichment threshold HOMER chose is below `qc /
-min_log2_fold`, and `StatusReason` says which. All three gates reach `qc_initial_tss` as
-rule params, so editing one and rerunning recomputes the table; Snakemake's default
-`--rerun-triggers` set includes `params`. Consider `tss_min_reps: 2` alongside it, so no
-single library can inject a TSS on its own.
+Only `FAIL` excludes a library (see [QC status](#qc-status));
+`WARN` does not. Consider `tss_min_reps: 2` alongside it, so no single library can inject
+a TSS on its own.
 
 ## `filtering / tss_merge` and `filtering / tss_merge_distance`
 
@@ -289,29 +286,40 @@ project's own annotation script wrote, and the entropy and diversity values agre
 within 1e-14. Enhancers, TSS-enhancer correlations and spreadsheet copies are left to
 downstream analysis.
 
-## `qc / min_log2_fold`
+## QC status
 
-The lowest enrichment threshold a library's TSS calling may use before the library fails
-QC. Unset by default, in which case it falls back to `program / homer / tss /
-default_log2_fold`.
+Set by `qc / min_pct_nuclear`, `min_s_depletion`, `max_pretrna_pct`, `min_cs_frip`,
+`min_log2_fold` and `min_repl_cor`.
 
-With an annotation HOMER chooses this threshold per library from annotated TSS and
-exon distributions. A low value can flag weak separation between initiation signal and
-background, but also depends on annotation quality, the input library, and the biology.
-It is not proof that a library failed or that every accepted locus is false. HOMER offers
-no flag to floor the selected threshold, so this pipeline can gate the library here.
+Each csRNA library is `Ok`, `WARN` or `FAIL`. FAIL marks a technical failure, and only
+FAIL acts on anything (`filtering / exclude_failed_from_consensus`). Its thresholds are those
+that separated collapsed libraries from sound ones in two Arabidopsis projects, each with
+a wide margin:
 
-The fallback to `default_log2_fold` is a conservative policy choice, not a statistical
-requirement. Inspect the paired libraries and annotation before excluding a sample.
-Set this key explicitly to use a separately calibrated bound.
+| threshold | FAIL when | sound | collapsed |
+|---|---|---|---|
+| `min_pct_nuclear` | nuclear share below 75 | 79 to 98 | 40 to 69 |
+| `min_s_depletion` | small-RNA depletion against the matched input below 3 | 5.3 to 35 | 0.97 to 1.5 |
+| `max_pretrna_pct` | pre-tRNA reads (with `qc / trnas`) above 1 | 0.12 to 0.79 | 1.4 to 5.9 |
+| `min_cs_frip` | csFRiP below this; 0, the default, turns it off | | |
 
-```yaml
-qc:
-  min_log2_fold: 1.0
-```
+A threshold that applies but cannot be evaluated fails; one whose data the run lacks (no
+matched input, no tRNA annotation) does not apply. csFRiP and the learned enrichment
+threshold overlapped between sound and collapsed libraries, and the threshold depends on
+the input library and the biology (sound libraries learned anything from -0.25 to 1.9),
+so neither fails a library by default.
 
-A library that trips this gate is FAIL with `Log2FoldThreshold` in its `StatusReason`,
-and `filtering / exclude_failed_from_consensus` is what keeps its TSSs out of the union.
+WARN names its reasons in the `Warnings` column: a learned threshold below
+`min_log2_fold` (0, so calls below their input are accepted), a replicate group whose
+lowest Spearman correlation is below `min_repl_cor` (0.8), a csFRiP more than 0.15 below
+the project's median, fewer than half of the TSSs detected, and `NoCapCheck` when neither
+small-RNA depletion nor pre-tRNA reads could be checked, which leaves nuclear share as the
+only FAIL check (set `qc / trnas`, or `min_cs_frip`, for libraries without a matched input).
+
+These are calibrated on Arabidopsis and on two kinds of failure, loss of the capped
+signal and uncapped RNA, as [Where the QC cutoffs and TSS-calling thresholds come from](qc-calibration.md)
+describes; check them against known good and bad libraries of your own.
+The thresholds reach the QC rules as params, so changing one reruns the QC tables.
 
 ## `program / keep_unmapped_sample` and `program / keep_below_mapq_sample`
 
@@ -356,16 +364,16 @@ adds.
 
 The initial and final QC tables both report `csFRiP`, measured against the initial
 merged TSS set in one and against `tss.final.bed` in the other, so one number cannot
-gate both. Every library's `csFRiP` falls when the consensus set shrinks, purely from
-the set getting smaller, so a gate tuned on the initial table flags sound libraries in
+apply to both. Every library's `csFRiP` falls when the consensus set shrinks, purely from
+the set getting smaller, so a threshold tuned on the initial table flags sound libraries in
 the final one.
 
 Both keys are unset by default and fall back to `min_cs_frip` and `min_pct_nuclear`.
 
 ```yaml
 qc:
-  min_cs_frip: 0.80         # gates the initial table, and the consensus through it
-  min_cs_frip_final: 0.70   # gates the final table only
+  min_cs_frip: 0.80         # applies to the initial table, and the consensus through it
+  min_cs_frip_final: 0.70   # applies to the final table only
 ```
 
 Only the initial `Status` feeds `collect_consensus_tss`. See the closing note in
@@ -426,7 +434,7 @@ can still produce heterogeneous RNA lengths. Technical size selection and trunca
 must be considered before applying the filter.
 
 Set `tss_max_top_sizes_fraction` below 1 to enable it and `tss_top_sizes_n` for how many
-lengths to add up. The `tss_srna_min_reads` and `tss_srna_min_samples` gates apply here
+lengths to add up. The `tss_srna_min_reads` and `tss_srna_min_samples` thresholds apply here
 too.
 
 ```yaml
@@ -466,13 +474,13 @@ filtering:
   tss_srna_min_reads: 100
   tss_srna_min_samples: 1
 qc:
-  min_cs_frip: 0.9
-  min_pct_nuclear: 90
-  min_log2_fold: 1
+  min_pct_nuclear: 75
+  min_s_depletion: 3
+  max_pretrna_pct: 1
 ```
 
-Calibrate the three QC gates against controls before using them to exclude libraries;
-these are the existing default gates, not externally validated quality cutoffs.
+Calibrate the QC thresholds against known good and bad libraries before using them to exclude
+libraries; the defaults come from two Arabidopsis projects (see [QC status](#qc-status)).
 `tss_min_reps` requires support within a condition, after QC exclusion. A condition
 with fewer surviving libraries contributes no new loci, though its libraries are still
 quantified at loci contributed by other conditions. QC exclusion affects discovery
@@ -485,7 +493,7 @@ cluster globally because of one library (`tss_srna_min_samples: 1`); raising tha
 reduces this risk but can miss contaminants only visible in one size-selection arm.
 Low-count clusters below `tss_srna_min_reads` escape these size screens. Compare the
 filters separately before combining them, report their losses, and avoid changing
-thresholds to maximize a desired treatment difference. Final QC gates are descriptive
+thresholds to maximize a desired treatment difference. Final QC thresholds are descriptive
 and may need separate calibration because their TSS regions differ.
 
 ## Optional csRNA/input ratio screen

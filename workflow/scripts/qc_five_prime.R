@@ -12,12 +12,12 @@
 #          end is ligation-competent the moment the phosphatase step fails, so
 #          tRNA precision moves the opposite way, 48% to 62% in the same panel.
 #
-# snRNA5pPct is the one to gate on. Measured across the enzyme panel it splits
+# snRNA5pPct is the one to watch. Measured across the enzyme panel it splits
 # cleanly: every library with the phosphatase scored 92.4 or better and every
 # library without it 88.9 or worse, a gap of 4.5 SD. tRNA5pPct does not separate
 # on its own (30.3 to 65.9 with the phosphatase present) because it only moves in
 # the most extreme arm, so it is reported as a mechanistic cross-check rather
-# than a gate. Do NOT combine them into a ratio or a difference: the tRNA noise
+# than a threshold. Do NOT combine them into a ratio or a difference: the tRNA noise
 # swamps the snRNA signal and destroys the clean split (tested, both fail).
 #
 # Reads are taken from the raw bedGraphs, whose coordinates are the 5' base of

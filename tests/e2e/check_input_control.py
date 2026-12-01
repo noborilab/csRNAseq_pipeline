@@ -68,7 +68,7 @@ def assert_not_called(outdir, sample):
 
 
 def assert_unpaired_qc(outdir, samples, control):
-    """Input-derived columns NA, enrichment gate skipped rather than failed."""
+    """Input-derived columns NA, enrichment check skipped rather than failed."""
     for rel in ("qc/qc_initial_cs.txt", "qc_final_cs.txt"):
         rows = by_sample(outdir, rel)
         for s in samples:
@@ -80,10 +80,11 @@ def assert_unpaired_qc(outdir, samples, control):
             for col in INPUT_DERIVED + ("Log2FoldThreshold",):
                 if r.get(col) != "NA":
                     fail(f"{rel}: {s} {col} is {r.get(col)!r}, expected NA")
-            if "Log2FoldThreshold" in r["StatusReason"].split(","):
-                fail(f"{rel}: {s} failed the enrichment gate it should have skipped")
+            for threshold in ("Log2FoldThreshold", "sDepletion"):
+                if threshold in r["StatusReason"].split(","):
+                    fail(f"{rel}: {s} failed the {threshold} threshold it should have skipped")
         ok(f"{rel}: {', '.join(samples)} have NA input-derived columns and no "
-           "enrichment-gate failure")
+           "enrichment-check failure")
 
 
 def assert_matched_qc(outdir, samples):

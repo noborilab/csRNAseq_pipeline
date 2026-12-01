@@ -68,8 +68,11 @@ len_tabs <- setNames(lapply(all_ids, lengths_of), all_ids)
 
 ## Summary ---------------------------------------------------------------------------
 pdf(snakemake@output[["summary"]], width = 10, height = 7)
-gates <- c(csFRiP = p[["min_cs_frip"]], PctNuclear = p[["min_pct_nuclear"]],
-           Log2FoldThreshold = p[["min_log2_fold"]])
+thresholds <- c(csFRiP = p[["min_cs_frip"]], PctNuclear = p[["min_pct_nuclear"]],
+           sDepletion = p[["min_s_depletion"]], PretRNAPct = p[["max_pretrna_pct"]],
+           Log2FoldThreshold = p[["min_log2_fold"]], MinReplCorrSpearman = p[["min_repl_cor"]])
+thresholds <- thresholds[!vapply(thresholds, is.null, logical(1))]
+if ("csFRiP" %in% names(thresholds) && as.numeric(thresholds[["csFRiP"]]) <= 0) thresholds <- thresholds[names(thresholds) != "csFRiP"]
 metrics <- c("TotalReads", "PctNuclear", "csFRiP", "csEnrichment", "sDepletion",
              "Log2FoldThreshold", "NFinalTSS", "FinalTSSDetected", "MinReplCorrSpearman",
              "MedianReadLength", "Freq1A", "StrandBalance", "TSSSaturation", "TSSChao1",
@@ -85,18 +88,18 @@ for (page in seq_along(pages)) {
   these <- pages[[page]]
   nrow_p <- max(1, ceiling(length(these) / 3))
   add_panel("Summary", sprintf("summary_metrics_%d", page), sprintf("QC metrics (%d)", page),
-    "Each QC metric per csRNA library, red where the library's Status is FAIL; dashed lines are the QC gates.",
+    "Each QC metric per csRNA library, red where the library's Status is FAIL and orange where it is WARN; dashed lines are the thresholds.",
     function() {
       if (!length(these)) skip("no QC table")
       op <- par(mfrow = c(nrow_p, min(3, max(1, length(these)))), mar = c(4, 9, 2.5, 1), cex.axis = 0.7)
       on.exit(par(op))
-      fail <- !is.na(qc$Status) & qc$Status == "FAIL"
+      status_col <- ifelse(qc$Status %in% "FAIL", "firebrick", ifelse(qc$Status %in% "WARN", "orange", "steelblue"))
       for (m in these) {
         v <- suppressWarnings(as.numeric(qc[[m]]))
-        g <- if (m %in% names(gates)) suppressWarnings(as.numeric(gates[[m]])) else NA
+        g <- if (m %in% names(thresholds)) suppressWarnings(as.numeric(thresholds[[m]])) else NA
         lim <- range(c(0, v, if (is.finite(g)) g), na.rm = TRUE)
         barplot(v, names.arg = qc$Sample, horiz = TRUE, las = 1, main = m, xlim = lim,
-                col = ifelse(fail, "firebrick", "steelblue"), border = NA)
+                col = status_col, border = NA)
         if (is.finite(g)) abline(v = g, lty = 2)
       }
     }, height = 120 + 300 * nrow_p)

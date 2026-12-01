@@ -27,10 +27,10 @@ All committed test data lives in `tests/data/`:
 | `unit_fixtures/` | Hand-crafted TSVs for R-script unit tests |
 | `unit_fixtures/aln_summary.sam` | 14 SAM records, one for each branch of `aln_summary.awk` (unmapped, secondary, supplementary, below MAPQ, too short, too many mismatches, no NM tag), with the hand-counted expectations in `unit_assertions.py` |
 | `unit_fixtures/tagdir/` | Miniature HOMER tag directories whose read lengths are chosen so the read-size composition filter has a known right answer, alongside the expected `tss.consensus.sizes.txt` |
-| `unit_fixtures/qc_initial_cs.txt` | Minimal QC table for the consensus QC gate; `condB_csrna1` is FAIL and is the only library seeing `TSS_7`, so excluding failed libraries is observable |
+| `unit_fixtures/qc_initial_cs.txt` | Minimal QC table for the consensus QC threshold; `condB_csrna1` is FAIL and is the only library seeing `TSS_7`, so excluding failed libraries is observable |
 | `golden/` | Committed `qc_final_*.txt` from a default e2e run, compared value-by-value so a metric changing silently fails the suite. Refresh with `tests/scripts/update_golden.sh <e2e outdir>` once you have checked the diff is intended |
 | `input_control/` | Sample sheets for libraries without a matched input: a mixed sheet (two paired csRNA libraries, one `none`, one `skip_calling`), one with no input libraries at all, a signal-only one, and two that must be refused (a csRNA row missing its input without the flag, and a flagged row that also matches an input) |
-| `unit_fixtures/tss/` | Trimmed per-library `stats.txt` files carrying the enrichment threshold HOMER chose, for the `qc/min_log2_fold` gate. 1.686 passes a floor of 1; 0.144 and -0.680, both real values from an Arabidopsis panel, do not |
+| `unit_fixtures/tss/` | Trimmed per-library `stats.txt` files carrying the enrichment threshold HOMER chose, for the `qc/min_log2_fold` threshold. 1.686 passes a floor of 1; 0.144 and -0.680, both real values from an Arabidopsis panel, do not |
 
 ### Regenerating fixtures
 
@@ -100,7 +100,7 @@ The e2e test runs the full pipeline in four configurations:
 2. **Strict CPM filter** (`tss_min_cpm=10000, tss_min_samples=3`): asserts `tss.final.bed` has fewer rows.
 3. **Annotation enabled**: verifies HOMER actually reads the GTF and estimates a threshold.
 4. **Ratio screen and two-replicate consensus**: verifies the csRNA/input quantification coordinates match and validates reference hashes in the manifest. Run this case alone with `./tests/run_tests.sh ratio`.
-5. **Libraries without a matched input** (`input_control`): the three sheets in `tests/data/input_control/` run end to end and are checked by `tests/e2e/check_input_control.py`. Unpaired libraries must be called without `-i` (HOMER then reports `csRNAinput` as `na`), carry `NA` in every input-derived QC column without failing the enrichment gate, and still reach the final counts, normalisation factors and bigWigs; a `skip_calling` library must have no TSS outputs, and a signal-only run must stop after the read-flow tables. The two refused sheets, and a ratio screen with no paired library, are checked with dry runs. Run this case alone with `./tests/run_tests.sh input-control`.
+5. **Libraries without a matched input** (`input_control`): the three sheets in `tests/data/input_control/` run end to end and are checked by `tests/e2e/check_input_control.py`. Unpaired libraries must be called without `-i` (HOMER then reports `csRNAinput` as `na`), carry `NA` in every input-derived QC column without failing the enrichment check, and still reach the final counts, normalisation factors and bigWigs; a `skip_calling` library must have no TSS outputs, and a signal-only run must stop after the read-flow tables. The two refused sheets, and a ratio screen with no paired library, are checked with dry runs. Run this case alone with `./tests/run_tests.sh input-control`.
 
 Outputs go to temporary directories and are cleaned up automatically.
 
