@@ -187,6 +187,29 @@ rule params, so editing one and rerunning recomputes the table; Snakemake's defa
 `--rerun-triggers` set includes `params`. Consider `tss_min_reps: 2` alongside it, so no
 single library can inject a TSS on its own.
 
+## `filtering / tss_merge` and `filtering / tss_merge_distance`
+
+How the libraries' calls become one consensus set. With `summit` (the default), each
+call is placed at its summit, the position with the most reads on its strand (the lowest
+one on a tie), which rule `tss_summits` reads from the library's tag directory. Calls whose
+summits lie within `tss_merge_distance` bp of their neighbours on a strand form one group,
+and a group is a TSS when some sample has calls in it from `tss_min_reps` of its
+libraries. The TSS's region spans its calls' windows, padded to 150 bp around their centre
+and cut halfway to the summit of the next TSS on the strand, so a TSS can be narrower than
+150 bp where it touches a neighbour. With `union`, every chain of overlapping call windows
+becomes one region instead, which joins neighbouring initiation sites whenever their
+windows overlap, and the regions are then padded to 150 bp and shifted apart.
+
+The default of 25 bp comes from replicate summits of the same TSS, which fall on the same
+base three times in four and within 25 bp nine times in ten (six Arabidopsis shoot
+libraries). On those libraries, with HOMER's calls and `tss_min_reps: 1`, merging on
+summits gave 67,446 consensus TSSs against 57,290 for the union, 44.0% at annotated TSSs
+against 43.3%, 4.3% in exon interiors against 4.6%, and 15 regions holding two annotated
+TSSs more than 50 bp apart against 91; with `tss_min_reps: 2` the counts were 45,347 and
+45,036 and the other proxies moved the same way. Calls spaced more closely than HOMER's
+200 bp gain more from it. Switching between the two changes an existing project's
+consensus set and everything quantified from it.
+
 ## `qc / min_log2_fold`
 
 The lowest enrichment threshold a library's TSS calling may use before the library fails

@@ -91,20 +91,24 @@ def assert_collect_consensus(outdir: str, expect_clusters: int = None) -> None:
     if not os.path.exists(bed_path):
         fail(f"Missing output: {bed_path}")
 
-    # All features must be >= 150 bp
-    widths = []
+    # Every TSS is at least 150 bp, unless it was cut to make room for a neighbouring TSS
+    # on its strand, which it then touches.
+    rows = []
     with open(bed_path) as fh:
         for line in fh:
             if not line.strip():
                 continue
-            parts = line.split("\t")
-            widths.append(int(parts[2]) - int(parts[1]))
+            parts = line.rstrip("\n").split("\t")
+            rows.append((parts[0], parts[5], int(parts[1]), int(parts[2])))
+    widths = [e - s for _, _, s, e in rows]
     if not widths:
         fail("tss.consensus.bed is empty")
-    too_narrow = [w for w in widths if w < 150]
+    too_narrow = [(c, s, e) for c, st, s, e in rows
+                  if e - s < 150 and (c, st, s) not in {(c2, st2, e2) for c2, st2, _, e2 in rows}
+                  and (c, st, e) not in {(c2, st2, s2) for c2, st2, s2, _ in rows}]
     if too_narrow:
-        fail(f"{len(too_narrow)} TSSs are narrower than 150 bp: {too_narrow[:5]}")
-    ok(f"All {len(widths)} TSSs are >= 150 bp")
+        fail(f"{len(too_narrow)} TSSs are narrower than 150 bp without a neighbour: {too_narrow[:5]}")
+    ok(f"All {len(widths)} TSSs are >= 150 bp or touch a neighbouring TSS")
 
     if expect_clusters is not None:
         if len(widths) != expect_clusters:

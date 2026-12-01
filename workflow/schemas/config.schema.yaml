@@ -380,6 +380,25 @@ properties:
           be included in the final consensus set. Set to 1 to keep all
           TSSs regardless of reproducibility; increase for stricter
           reproducibility filtering.
+      tss_merge:
+        type: string
+        enum: ["summit", "union"]
+        default: "summit"
+        description: >
+          How the libraries' TSS calls are merged into the consensus set.
+          "summit" groups calls whose summits (the position with the most
+          reads) lie within tss_merge_distance of each other, so that nearby
+          initiation sites stay separate; "union" merges every chain of
+          overlapping call windows into one region, as before.
+      tss_merge_distance:
+        type: integer
+        minimum: 0
+        default: 25
+        description: >
+          With tss_merge "summit", the largest gap (bp) between neighbouring
+          summits of one group. Replicate summits of the same TSS fall on
+          the same base three times in four and within 25 bp nine times in
+          ten.
       tss_min_cpm:
         type: number
         default: 0

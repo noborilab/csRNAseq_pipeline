@@ -15,7 +15,7 @@ must_fail <- function(expr, pattern) {
 }
 cons_params <- list(ids = "condA_csrna1 condA_csrna2 condB_csrna1",
     sample_names = "condA condA condB", sample_types = "csrna csrna csrna",
-    replicates = "1 2 1", min_reps = 2L, exclude_failed = FALSE,
+    replicates = "1 2 1", min_reps = 2L, exclude_failed = FALSE, merge = "union", merge_distance = 25L,
     bed_dir = paste0(fixtures, "/per_sample_tss"), chrom_sizes = "tests/data/chrom.sizes",
     mirnas = "", trnas = "")
 cons_input <- list(qc_cs = paste0(fixtures, "/qc_initial_cs.txt"))
@@ -25,6 +25,13 @@ run_consensus()
 bed <- import(cons_output[[1]])
 # The condB-only locus at 7000 must not enter a two-replicate consensus.
 stopifnot(length(bed) == 6L, !any(start(bed) == 7001L))
+# Merging on summits instead, the two condA calls over 5000-5200 have summits 100 bp apart,
+# so neither initiation site has two replicates.
+cons_params$merge <- "summit"
+run_consensus()
+bed <- import(cons_output[[1]])
+stopifnot(length(bed) == 5L, !any(start(bed) == 7001L), !any(start(bed) <= 5200L & end(bed) > 5000L))
+cons_params$merge <- "union"
 qc <- read.delim(cons_input$qc_cs)
 qc$Status[qc$Sample == "condA_csrna2"] <- "FAIL"
 cons_input$qc_cs <- file.path(tmp, "qc.txt")

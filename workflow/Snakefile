@@ -165,6 +165,10 @@ if TSS_GTF:
 # author's own install, so it only resolves HomerConfig when HOMER's bin directory is on
 # PERL5LIB. The default therefore stays on the legacy name.
 TSS_PROGRAM = config["program"]["homer"]["tss"].get("program", "findcsRNATSS.pl")
+# How collect_consensus_tss merges the libraries' calls: on their summits (the default),
+# which needs each call's summit from rule tss_summits, or as the union of overlapping
+# windows.
+TSS_MERGE = config["filtering"].get("tss_merge", "summit")
 
 
 # QC gates are resolved here and handed to the two QC rules as params, never read from
@@ -1117,11 +1121,35 @@ rule qc_initial_tss:
         "scripts/qc_initial_tss.R"
 
 
+rule tss_summits:
+    message:
+        "Finding the summit of each TSS call in {wildcards.sample}"
+    wildcard_constraints:
+        sample="|".join(CALL_CS_IDS) if CALL_CS_IDS else "(?!)",
+    input:
+        bed=OUTPUT_DIR + "/bed/{sample}.tss.bed",
+        td=OUTPUT_DIR + "/tagdir/{sample}",
+    output:
+        OUTPUT_DIR + "/bed/{sample}.tss.summits.txt",
+    benchmark:
+        OUTPUT_DIR + "/qc/{sample}.tss_summits.benchmark.txt",
+    resources:
+        # One streaming pass over the tag files; awk holds the calls and their running maxima.
+        mem_mb=500,
+    shell:
+        "bash {workflow.basedir}/scripts/tss_summits.sh {input.bed} {input.td} > {output}"
+
+
 rule collect_consensus_tss:
     message:
         "Building consensus TSS set"
     input:
         tss_cs=list((OUTPUT_DIR + "/bed/") + s + ".tss.bed" for s in CALL_CS_IDS),
+        summits=(
+            list((OUTPUT_DIR + "/bed/") + s + ".tss.summits.txt" for s in CALL_CS_IDS)
+            if TSS_MERGE == "summit"
+            else []
+        ),
         tss_in=OUTPUT_DIR + "/tss_merged/all_in.tss_merged.bed",
         qc_cs=OUTPUT_DIR + "/qc/qc_initial_cs.txt",
     output:
@@ -1132,6 +1160,8 @@ rule collect_consensus_tss:
         mem_mb=2000,
     params:
         min_reps=config["filtering"]["tss_min_reps"],
+        merge=TSS_MERGE,
+        merge_distance=config["filtering"].get("tss_merge_distance", 25),
         # Only libraries that were called: a skip_calling library has no BED to read and
         # must not count towards tss_min_reps.
         ids=" ".join(list(CALL_TAB["id"])),

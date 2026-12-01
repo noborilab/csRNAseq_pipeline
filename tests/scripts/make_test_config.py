@@ -33,6 +33,8 @@ def main():
     p.add_argument("--max-top-sizes-fraction", type=float, default=None,
                    help="Enable the top-lengths filter at this fraction (1 disables)")
     p.add_argument("--top-sizes-n", type=int, default=None)
+    p.add_argument("--tss-merge", choices=["summit", "union"], default=None,
+                   help="Set filtering.tss_merge")
     p.add_argument("--exclude-failed", action="store_true",
                    help="Set filtering.exclude_failed_from_consensus")
     p.add_argument("--min-cs-frip", type=float, default=None,
@@ -100,6 +102,8 @@ def main():
         cfg["filtering"]["tss_top_sizes_n"] = args.top_sizes_n
     if args.exclude_failed:
         cfg["filtering"]["exclude_failed_from_consensus"] = True
+    if args.tss_merge is not None:
+        cfg["filtering"]["tss_merge"] = args.tss_merge
     if args.min_cs_frip is not None:
         cfg["qc"]["min_cs_frip"] = args.min_cs_frip
     if args.min_cs_frip_final is not None:

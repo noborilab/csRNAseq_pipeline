@@ -43,55 +43,133 @@ if (length(failed)) {
 # From params, not snakemake@config: the rule passes min_reps as a param already, and the
 # config copy is the one Snakemake cannot see changing.
 nreps <- as.integer(snakemake@params[["min_reps"]])
-if (nreps > 1) {
-  samples <- unique(input$sample_name)
-} else {
-  samples <- input$id
-}
-tss_all <- vector('list', length(samples))
-sampleTSSs <- function(s, fn, n) {
-    if (length(fn) < n) {
-        message("Skipping ", s, ": ", length(fn), " surviving libraries, but ", n, " required")
-        return(GRanges())
-    }
-    if (length(fn) == 1) {
-        tss <- sort(reduce(sort(import(fn))))
-    } else {
-        tss <- lapply(fn, import)
-        for (i in seq_along(tss)) {
-            mcols(tss[[i]])[['overlaps']] <- 0
-            for (j in seq_along(tss)[-i]) {
-                mcols(tss[[i]])[['overlaps']] <- mcols(tss[[i]])[['overlaps']] + as.integer(overlapsAny(tss[[i]], tss[[j]], ignore.strand=FALSE))
-            }
-        }
-        for (i in seq_along(tss)) {
-            tss[[i]] <- tss[[i]][mcols(tss[[i]])[['overlaps']] >= (n - 1)]
-        }
-        tss <- do.call(c, tss)
-        tss <- sort(reduce(sort(tss)))
-    }
-    cat('    ', s, ':\t', length(tss), ' TSSs\n', sep = '')
-    tss
-}
-for (i in seq_along(samples)) {
-    if (nreps > 1) {
-      input_i <- input[input$sample_name %in% samples[i], ]
-    } else {
-      input_i <- input[input$id %in% samples[i], ]
-    }
-    samples_i <- paste0(snakemake@params[["bed_dir"]], '/', input_i$id, '.tss.bed')
-    tss_all[[i]] <- sampleTSSs(samples[i], samples_i, nreps)
-}
+merge_mode <- snakemake@params[["merge"]]
+if (is.null(merge_mode) || !nzchar(merge_mode)) merge_mode <- "summit"
+if (!merge_mode %in% c("summit", "union")) stop("filtering.tss_merge must be summit or union, not ", merge_mode)
+bed_dir <- snakemake@params[["bed_dir"]]
 cs <- read.table(snakemake@params[["chrom_sizes"]], header = FALSE)
 valid_chroms <- as.character(cs$V1)
 
-tss <- do.call(c, tss_all)
-if (!length(tss)) stop("no TSSs meet tss_min_reps after QC exclusion and replicate filtering")
-tss <- sort(reduce(sort(tss)))
-tss <- tss[as.character(seqnames(tss)) %in% valid_chroms, ]
-seqlevels(tss, pruning.mode = "coarse") <- intersect(valid_chroms, seqlevels(tss))
-tss <- sort(tss)
-tss[width(tss) < 150] <- resize(tss[width(tss) < 150], 150, 'center')
+# tss_merge "union": within each sample, calls overlapping calls in tss_min_reps - 1 other
+# libraries; then every chain of overlapping windows becomes one region, padded to 150 bp.
+union_consensus <- function() {
+  if (nreps > 1) {
+    samples <- unique(input$sample_name)
+  } else {
+    samples <- input$id
+  }
+  tss_all <- vector('list', length(samples))
+  sampleTSSs <- function(s, fn, n) {
+      if (length(fn) < n) {
+          message("Skipping ", s, ": ", length(fn), " surviving libraries, but ", n, " required")
+          return(GRanges())
+      }
+      if (length(fn) == 1) {
+          tss <- sort(reduce(sort(import(fn))))
+      } else {
+          tss <- lapply(fn, import)
+          for (i in seq_along(tss)) {
+              mcols(tss[[i]])[['overlaps']] <- 0
+              for (j in seq_along(tss)[-i]) {
+                  mcols(tss[[i]])[['overlaps']] <- mcols(tss[[i]])[['overlaps']] + as.integer(overlapsAny(tss[[i]], tss[[j]], ignore.strand=FALSE))
+              }
+          }
+          for (i in seq_along(tss)) {
+              tss[[i]] <- tss[[i]][mcols(tss[[i]])[['overlaps']] >= (n - 1)]
+          }
+          tss <- do.call(c, tss)
+          tss <- sort(reduce(sort(tss)))
+      }
+      cat('    ', s, ':\t', length(tss), ' TSSs\n', sep = '')
+      tss
+  }
+  for (i in seq_along(samples)) {
+      if (nreps > 1) {
+        input_i <- input[input$sample_name %in% samples[i], ]
+      } else {
+        input_i <- input[input$id %in% samples[i], ]
+      }
+      samples_i <- paste0(snakemake@params[["bed_dir"]], '/', input_i$id, '.tss.bed')
+      tss_all[[i]] <- sampleTSSs(samples[i], samples_i, nreps)
+  }
+  tss <- do.call(c, tss_all)
+  if (!length(tss)) stop("no TSSs meet tss_min_reps after QC exclusion and replicate filtering")
+  tss <- sort(reduce(sort(tss)))
+  tss <- tss[as.character(seqnames(tss)) %in% valid_chroms, ]
+  seqlevels(tss, pruning.mode = "coarse") <- intersect(valid_chroms, seqlevels(tss))
+  tss <- sort(tss)
+  tss[width(tss) < 150] <- resize(tss[width(tss) < 150], 150, 'center')
+  tss
+}
+
+# tss_merge "summit": every call stands at its summit (the position with the most reads,
+# from rule tss_summits), and calls whose summits lie within tss_merge_distance of their
+# neighbours on a strand form one group. A group is a TSS when some sample has calls in it
+# from tss_min_reps of its libraries. Its region spans its calls' windows, padded to
+# 150 bp around their centre, and is cut halfway to the summit of the next TSS on the
+# strand, so that nearby initiation sites stay apart without overlapping. A TSS's summit
+# is that of its call with the highest score.
+read_calls <- function(id) {
+  lines <- readLines(file.path(bed_dir, paste0(id, ".tss.bed")))
+  lines <- lines[nzchar(lines) & !grepl("^(#|track|browser)", lines)]
+  if (!length(lines)) return(NULL)
+  f <- do.call(rbind, strsplit(lines, "\t", fixed = FALSE))
+  x <- data.frame(chr = f[, 1], start = as.numeric(f[, 2]), end = as.numeric(f[, 3]),
+                  score = suppressWarnings(as.numeric(f[, 5])), strand = f[, 6],
+                  stringsAsFactors = FALSE)
+  x$score[is.na(x$score)] <- 0
+  sm <- read.delim(file.path(bed_dir, paste0(id, ".tss.summits.txt")), header = FALSE,
+                   col.names = c("row", "summit", "reads"))
+  x$summit <- sm$summit[match(seq_len(nrow(x)), sm$row)]
+  if (anyNA(x$summit)) stop("the summits of ", id, " do not match its TSS calls; rerun tss_summits")
+  x$id <- id
+  x$sample_name <- input$sample_name[match(id, input$id)]
+  x
+}
+summit_consensus <- function() {
+  d <- as.numeric(snakemake@params[["merge_distance"]])
+  for (s in unique(input$sample_name)) {
+    k <- sum(input$sample_name == s)
+    if (k < nreps) message("Skipping ", s, ": ", k, " surviving libraries, but ", nreps, " required")
+  }
+  calls <- do.call(rbind, lapply(input$id, read_calls))
+  if (is.null(calls) || !nrow(calls)) stop("no TSS calls to merge")
+  calls <- calls[order(calls$chr, calls$strand, calls$summit), ]
+  n <- nrow(calls)
+  calls$grp <- cumsum(c(TRUE, calls$chr[-1] != calls$chr[-n] | calls$strand[-1] != calls$strand[-n] |
+                              diff(calls$summit) > d))
+  libs <- unique(calls[, c("grp", "sample_name", "id")])
+  per <- aggregate(id ~ grp + sample_name, data = libs, FUN = length)
+  for (s in unique(input$sample_name)) {
+    cat('    ', s, ':\t', sum(per$sample_name == s & per$id >= nreps), ' TSSs\n', sep = '')
+  }
+  support <- tapply(per$id, per$grp, max)
+  calls <- calls[calls$grp %in% as.integer(names(support)[support >= nreps]), ]
+  if (!nrow(calls)) stop("no TSSs meet tss_min_reps after QC exclusion and replicate filtering")
+  o <- order(calls$grp, -calls$score, calls$summit)
+  top <- calls[o, ][!duplicated(calls$grp[o]), ]
+  key <- as.character(top$grp)
+  g <- GRanges(top$chr, IRanges(tapply(calls$start, calls$grp, min)[key] + 1,
+                                tapply(calls$end, calls$grp, max)[key]), strand = top$strand)
+  narrow <- width(g) < 150
+  g[narrow] <- resize(g[narrow], 150, 'center')
+  s1 <- pmax(1, start(g)); e1 <- end(g); sm <- top$summit
+  # Halfway to the neighbouring summits on the same strand (top is in summit order there)
+  m <- length(g)
+  same <- c(top$chr[-1] == top$chr[-m] & top$strand[-1] == top$strand[-m], FALSE)
+  mid <- c((sm[-m] + sm[-1]) %/% 2, NA)
+  e1[same] <- pmin(e1[same], mid[same])
+  after <- c(FALSE, same[-m])
+  s1[after] <- pmax(s1[after], mid[c(after[-1], FALSE)] + 1)
+  tss <- GRanges(top$chr, IRanges(s1, e1), strand = top$strand)
+  cat('Merged ', nrow(calls), ' calls on their summits (within ', d, ' bp) into ', length(tss),
+      ' TSSs\n', sep = '')
+  tss <- tss[as.character(seqnames(tss)) %in% valid_chroms, ]
+  seqlevels(tss, pruning.mode = "coarse") <- intersect(valid_chroms, seqlevels(tss))
+  sort(tss)
+}
+
+tss <- if (merge_mode == "union") union_consensus() else summit_consensus()
 
 # Place every chromosome/strand jointly. Pairwise shifts can create another overlap,
 # and moving a right-hand interval back inside its chromosome can undo the shift.

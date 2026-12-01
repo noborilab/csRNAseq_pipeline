@@ -98,7 +98,7 @@ run_validate() {
         trim align make_tagdir find_tss_initial make_raw_bedgraph
         gather_stats merge_initial_tss
         quantify_initial_cs_tss quantify_initial_in_tss qc_initial_tss
-        collect_consensus_tss quantify_final_tss
+        tss_summits collect_consensus_tss quantify_final_tss
         tss_size_composition_library tss_size_composition
         normalize_tss_quantification run_info
         quantify_final_in_tss qc_final_tss generate_normalized_bw
@@ -215,9 +215,23 @@ run_unit_smk() {
     fi
 
     if [[ "$rule_name" == "collect_consensus" ]]; then
-        # condB_csrna1 is FAIL in the QC fixture and is the only library seeing TSS_7, so
-        # the union has 7 clusters by default and 6 with failed libraries excluded.
-        python tests/e2e/unit_assertions.py collect_consensus "$tmp" --expect-clusters 7 || rc=1
+        # condB_csrna1 is FAIL in the QC fixture and is the only library seeing TSS_7. The
+        # two condA libraries agree on every window, but their summits in TSS_5 lie 100 bp
+        # apart, so merging on summits gives 8 TSSs (7 with failed libraries excluded) and
+        # the union of windows 7 (6).
+        python tests/e2e/unit_assertions.py collect_consensus "$tmp" --expect-clusters 8 || rc=1
+        local tmp10 cfg10
+        tmp10=$(mktemp -d)
+        cfg10=$(make_cfg "$tmp10" "$tmp10" "$tmp10/index/genome.fa" --tss-merge union)
+        trap "rm -rf $tmp10 $cfg10" EXIT
+        echo ""
+        echo "--- collect_consensus (tss_merge union) ---"
+        snakemake -s "$smk" \
+            --configfile "$cfg10" \
+            --config "test_outdir=$tmp10" \
+            --cores 1 \
+            --quiet 2>&1 || rc=1
+        python tests/e2e/unit_assertions.py collect_consensus "$tmp10" --expect-clusters 7 || rc=1
         local tmp9 cfg9
         tmp9=$(mktemp -d)
         cfg9=$(make_cfg "$tmp9" "$tmp9" "$tmp9/index/genome.fa" --exclude-failed)
@@ -229,7 +243,7 @@ run_unit_smk() {
             --config "test_outdir=$tmp9" \
             --cores 1 \
             --quiet 2>&1 || rc=1
-        python tests/e2e/unit_assertions.py collect_consensus "$tmp9" --expect-clusters 6 || rc=1
+        python tests/e2e/unit_assertions.py collect_consensus "$tmp9" --expect-clusters 7 || rc=1
     fi
 
     if [[ "$rule_name" == "qc_initial" ]]; then
@@ -335,6 +349,7 @@ run_unit() {
     run_step "trimming adapter regressions" python tests/scripts/test_trim_adapter.py
     run_step "tag directory organelle exclusion" python tests/scripts/test_tagdir_filter.py
     run_step "stats IO regressions" python tests/scripts/test_stats_io.py
+    run_step "TSS summits" python tests/scripts/test_tss_summits.py
     run_step "filter regressions" Rscript tests/scripts/test_filter_regressions.R
     run_step "overlap resolution regressions" Rscript tests/scripts/test_overlap_resolution.R
     run_step "provenance" python tests/scripts/test_provenance.py

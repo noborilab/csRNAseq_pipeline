@@ -81,6 +81,11 @@ filtering:
   min_alignment_length: 15
   max_mismatch: 999
   tss_min_reps: 1
+  # Consensus TSSs from the calls' summits (each call's position with the most reads):
+  # summits within tss_merge_distance bp form one TSS, so nearby initiation sites stay
+  # separate. "union" merges every chain of overlapping call windows instead.
+  tss_merge: summit
+  tss_merge_distance: 25
   # Drop libraries whose initial QC Status is FAIL from the consensus union. The union
   # is a union, so a contaminated library's spurious clusters otherwise enter the
   # shared set. False keeps the historical behaviour; a warning is printed either way.

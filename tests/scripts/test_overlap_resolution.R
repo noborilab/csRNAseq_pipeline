@@ -87,7 +87,7 @@ env <- new.env(parent = globalenv())
 env$snakemake <- new("OverlapTest", input = list(qc_cs = file.path(tmp, "qc.tsv")),
     output = list(file.path(tmp, "consensus.bed")), params = list(
         ids = "sample_csrna1", sample_names = "sample", sample_types = "csrna",
-        replicates = "1", min_reps = 1L, exclude_failed = FALSE, bed_dir = tmp,
+        replicates = "1", min_reps = 1L, exclude_failed = FALSE, merge = "union", bed_dir = tmp,
         chrom_sizes = file.path(tmp, "chrom.sizes"), mirnas = "", trnas = ""))
 sys.source("workflow/scripts/collect_consensus_tss.R", envir = env)
 result <- import(file.path(tmp, "consensus.bed"))

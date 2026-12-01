@@ -39,6 +39,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `InputControl` column; every other output of a fully paired run is unchanged.
 
 ### Changed
+- The consensus set is now built from the calls' summits (`filtering/tss_merge: summit`,
+  the new default): the new `tss_summits` rule finds each csRNA call's position with the
+  most reads in its tag directory, and calls whose summits lie within
+  `filtering/tss_merge_distance` (25 bp) form one TSS, whose region is cut halfway to the
+  next one so that nearby initiation sites stay apart. On six Arabidopsis shoot libraries
+  with HOMER's calls this gave more consensus TSSs (67,446 against 57,290 with
+  `tss_min_reps: 1`), a larger share at annotated TSSs, fewer in exon interiors, and far
+  fewer regions joining two annotated TSSs (15 against 91). This changes the consensus
+  set of an existing project on rerun; `tss_merge: union` restores the previous merge.
 - The `find_tss_initial` command now builds its `-i` argument from a param, so
   Snakemake's default code rerun trigger will redo TSS calling and every step after it
   in an existing results directory, although HOMER receives the same command for paired
@@ -105,6 +114,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   overlap-based and receives no adapter option.
 
 ### Tests
+- `test_tss_summits.py` checks summits on plain and gzipped tags, with overlapping calls,
+  ties and calls without reads; the consensus unit test covers both merges, with fixtures
+  whose summits split one window into two TSSs.
 - Exercise single-end trimming with default and custom adapters, adapter changes
   on restart, and paired-end merging with a custom adapter configured.
 

@@ -95,6 +95,7 @@ covers each of them properly.
 | `qc / min_cs_frip_final`, `min_pct_nuclear_final` | Gates for the final QC table, which measures a different region and so needs its own | fall back to the above |
 | `filtering / exclude_failed_from_consensus` | Keep a failed library's clusters out of the consensus union | `False` |
 | `filtering / tss_min_reps` | Replicates a TSS must appear in to enter the consensus set | 1 |
+| `filtering / tss_merge`, `tss_merge_distance` | Merge the libraries' calls on their summits (calls whose summits lie within the distance form one TSS) or as the union of overlapping windows | `summit`, 25 |
 | `filtering / tss_min_cpm`, `tss_min_samples` | CPM filter applied before TMMwsp normalization | 0, 1 |
 | `filtering / tss_srna_sizes` | Read lengths to treat as uncapped small RNA, dropping clusters dominated by them | `[]` |
 | `filtering / tss_max_top_sizes_fraction` | Drops clusters concentrated in their own commonest read lengths, catching contaminants no size list names | 1, disabled |
@@ -114,7 +115,8 @@ covers each of them properly.
 | `merge_initial_tss` | Strand-aware merge of the per-library TSS BEDs, dropping chromosomes absent from `chrom_sizes`. |
 | `quantify_initial_{cs,in}_tss` | Quantification of the merged sets in every library, by `scripts/count_tags.sh`. |
 | `qc_initial_tss` | The initial QC table, and the `Status` gates that can change the run. |
-| `collect_consensus_tss` | The consensus set, requiring detection in `tss_min_reps` replicates. Narrow TSSs are padded, overlapping ones split, and those over miRNA or pre-tRNA loci removed. |
+| `tss_summits` | The summit of each csRNA call (the position with the most reads on its strand), one job per library, by `scripts/tss_summits.sh`. |
+| `collect_consensus_tss` | The consensus set, requiring detection in `tss_min_reps` replicates. Calls are merged on their summits by default, so nearby initiation sites stay separate; narrow TSSs are padded, and those over miRNA or pre-tRNA loci removed. |
 | `quantify_final_tss` | Quantification of the consensus set in the csRNA libraries. |
 | `tss_size_composition_library`, `tss_size_composition` | Per-cluster read-length composition, one job per library, joined into `tss.consensus.sizes.txt`. Reads nothing while both size filters are off. |
 | `normalize_tss_quantification` | CPM, size-composition and optional depth-normalized csRNA/input filters, then edgeR TMMwsp normalization. Writes `tss.final.bed`. Every filter defaults to a no-op. |

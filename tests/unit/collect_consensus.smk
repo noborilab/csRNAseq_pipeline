@@ -20,12 +20,19 @@ rule test_collect_consensus_tss:
             FIXTURES + "/per_sample_tss/condA_csrna2.tss.bed",
             FIXTURES + "/per_sample_tss/condB_csrna1.tss.bed",
         ],
+        summits=[
+            FIXTURES + "/per_sample_tss/condA_csrna1.tss.summits.txt",
+            FIXTURES + "/per_sample_tss/condA_csrna2.tss.summits.txt",
+            FIXTURES + "/per_sample_tss/condB_csrna1.tss.summits.txt",
+        ],
         tss_in=FIXTURES + "/merged_in.bed",
         qc_cs=FIXTURES + "/qc_initial_cs.txt",
     output:
         TEST_OUTDIR + "/tss.consensus.bed",
     params:
         min_reps=config["filtering"]["tss_min_reps"],
+        merge=config["filtering"].get("tss_merge", "summit"),
+        merge_distance=config["filtering"].get("tss_merge_distance", 25),
         ids="condA_csrna1 condA_csrna2 condB_csrna1 condA_input1 condA_input2",
         sample_names="condA condA condB condA condA",
         sample_types="csrna csrna csrna input input",
