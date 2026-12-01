@@ -448,6 +448,7 @@ FINAL_TARGETS = (
         OUTPUT_DIR + "/tss.final.raw.txt",
         OUTPUT_DIR + "/tss.final.cpm.txt",
         OUTPUT_DIR + "/norm_factors.txt",
+        OUTPUT_DIR + "/tss.regions.cpm.txt",
     ]
     + expand(OUTPUT_DIR + "/bw/{sample_cs}.rpm.{strand}.bw",
              sample_cs=CS_IDS, strand=["pos", "neg"])
@@ -846,7 +847,15 @@ rule find_tss_initial:
         prog=(tool_cmd("csrnatss") + " call") if TSS_CSRNATSS else TSS_PROGRAM,
         # csrnatss reads gzipped tags itself; HOMER needs plain ones unpacked.
         unpack=0 if TSS_CSRNATSS else 1,
-        sensitive="-sensitive" if TSS_SENSITIVE else "",
+        # Input libraries are called to find small RNAs (bigWig masking, QC), so csrnatss
+        # keeps its small-RNA and spike filters and the sensitive tier to csRNA libraries.
+        sensitive=lambda wildcards: (
+            ""
+            if not TSS_CSRNATSS
+            else "-coreMinMedianLength none -coreFilterSpikes no"
+            if wildcards.sample in IN_IDS
+            else ("-sensitive" if TSS_SENSITIVE else "")
+        ),
         # findcsRNATSR.pl names its outputs .tsr.txt / .alltsr.txt where the legacy
         # findcsRNATSS.pl uses .tss.txt / .alltss.txt. The table contents are identical
         # (verified on a 34,891-cluster library: zero differing rows), so the rule just
@@ -1346,6 +1355,28 @@ rule normalize_tss_quantification:
         "scripts/normalize_tss_quantification.R"
 
 
+rule tss_regions:
+    message:
+        "Grouping the final TSSs into regions"
+    input:
+        bed=OUTPUT_DIR + "/tss.final.bed",
+        raw=OUTPUT_DIR + "/tss.final.raw.txt",
+        cpm=OUTPUT_DIR + "/tss.final.cpm.txt",
+    output:
+        bed=OUTPUT_DIR + "/tss.regions.bed",
+        members=OUTPUT_DIR + "/tss.regions.members.txt",
+        raw=OUTPUT_DIR + "/tss.regions.raw.txt",
+        cpm=OUTPUT_DIR + "/tss.regions.cpm.txt",
+    benchmark:
+        OUTPUT_DIR + "/qc/tss_regions.benchmark.txt",
+    resources:
+        mem_mb=1000,
+    params:
+        gap=config["filtering"].get("tss_region_gap", 100),
+    script:
+        "scripts/tss_regions.R"
+
+
 rule install_tssutils:
     message:
         "Installing vendored tssUtils"
@@ -1433,6 +1464,7 @@ rule annotate_tss:
         cpm=OUTPUT_DIR + "/tss.final.cpm.txt",
         gtf=TSS_GTF if TSS_GTF else [],
         shape=ANNO_DIR + "/tss.shape.txt",
+        regions=OUTPUT_DIR + "/tss.regions.members.txt",
         tssutils=TOOLS_DIR + "/R/tssUtils",
     output:
         anno=ANNO_DIR + "/tss.final.anno.txt",

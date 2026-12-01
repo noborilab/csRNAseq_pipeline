@@ -99,7 +99,7 @@ run_validate() {
         trim align make_tagdir find_tss_initial make_raw_bedgraph
         gather_stats merge_initial_tss
         quantify_initial_cs_tss quantify_initial_in_tss qc_initial_tss
-        tss_summits collect_consensus_tss quantify_final_tss
+        tss_summits collect_consensus_tss quantify_final_tss tss_regions
         tss_size_composition_library tss_size_composition
         normalize_tss_quantification run_info
         quantify_final_in_tss qc_final_tss generate_normalized_bw
@@ -373,6 +373,7 @@ run_e2e() {
         --configfile "$cfg" \
         2>&1
     python tests/e2e/assertions.py "$tmp" --no-annotation
+    python tests/e2e/check_regions.py "$tmp"
 
     echo ""
     echo "--- e2e: CPM filter (min_cpm=10000, min_samples=3) ---"
@@ -482,7 +483,8 @@ run_csrnatss_e2e() {
             rm -rf "$tmp" "$cfg"; return 1; }
         python tests/e2e/assertions.py "$tmp" --skip-golden && \
             python tests/e2e/check_csrnatss.py "$mode" "$tmp" && \
-            python tests/e2e/check_annotation.py "$tmp" || {
+            python tests/e2e/check_annotation.py "$tmp" && \
+            python tests/e2e/check_regions.py "$tmp" || {
             rm -rf "$tmp" "$cfg"; return 1; }
         rm -rf "$tmp" "$cfg"
     done

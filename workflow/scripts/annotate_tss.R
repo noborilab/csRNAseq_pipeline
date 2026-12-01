@@ -87,6 +87,8 @@ Anno <- annotateTSS(TSS, tx_data,
   promoterUpstream   = promoter_dist,
   promoterDownstream = promoter_dist,
   divergentDist      = divergent_dist)
+regions <- read.delim(snakemake@input[["regions"]], stringsAsFactors = FALSE)
+Anno$Region <- regions$Region[match(Anno$TSS, regions$TSS)]
 readr::write_tsv(cbind(Anno, Quant), snakemake@output[["anno"]])
 message("Annotated ", nrow(Anno), " TSSs: ",
   paste(names(table(Anno$TSSTypeCoding)), table(Anno$TSSTypeCoding), sep = " ", collapse = ", "))

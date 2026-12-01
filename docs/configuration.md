@@ -235,6 +235,18 @@ TSSs more than 50 bp apart against 91; with `tss_min_reps: 2` the counts were 45
 200 bp gain more from it. Switching between the two changes an existing project's
 consensus set and everything quantified from it.
 
+## `filtering / tss_region_gap`
+
+With summit merging, each final TSS is one initiation site, so a broad promoter is several
+TSSs. `tss_regions` groups TSSs on the same strand that lie within `tss_region_gap`
+(100 bp) of each other, or touch, into TSS regions, and sums their raw counts and CPMs
+(already TMMwsp-normalized, so they add). Use the TSSs for initiation-site questions such
+as shape and position, and the regions for promoter-level counts. On six Arabidopsis
+shoot libraries, the summit-level consensus of csrnatss's default mode (81,425 TSSs)
+formed 53,920 regions at 100 bp, close to the 53,283 regions the previous HOMER-based
+consensus forms by the same rule, and with `sensitive: true` 92,149 TSSs formed 61,278
+regions. The annotation table, when enabled, gives each TSS's region.
+
 ## `annotation`
 
 Off by default. With `enable: true` and a GTF (`program / homer / tss / gtf`), three rules

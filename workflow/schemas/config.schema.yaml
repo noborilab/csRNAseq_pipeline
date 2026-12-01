@@ -426,6 +426,15 @@ properties:
           summits of one group. Replicate summits of the same TSS fall on
           the same base three times in four and within 25 bp nine times in
           ten.
+      tss_region_gap:
+        type: integer
+        minimum: 0
+        default: 100
+        description: >
+          TSSs on one strand within this many bp of each other (or touching)
+          are grouped into one TSS region (tss.regions.bed), whose counts are
+          the sums of its TSSs'. With summit merging a broad promoter holds
+          several TSSs, one per initiation site, and one region.
       tss_sensitive_min_reps:
         type: integer
         minimum: 1

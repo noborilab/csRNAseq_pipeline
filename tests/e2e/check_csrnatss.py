@@ -35,6 +35,10 @@ def main(mode, outdir):
         if not first.startswith("cmd = ") or " call " not in first or "csrnatss" not in first:
             fail(f"{os.path.basename(path)} was not written by csrnatss call: {first.strip()}")
     ok(f"all {len(stats)} TSS calls made by csrnatss")
+    for path in stats:
+        if "_input" in os.path.basename(path) and "Read filters" in open(path).read():
+            fail(f"{os.path.basename(path)}: input libraries should be called without read filters")
+    ok("input libraries called without the read filters")
     if glob.glob(os.path.join(outdir, "tagdir", "*", "*.tags.tsv")):
         fail("plain tag files found; the tag directories should have stayed gzipped")
     ok("tag directories stayed gzipped")

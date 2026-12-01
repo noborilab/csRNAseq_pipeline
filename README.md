@@ -104,6 +104,7 @@ covers each of them properly.
 | `filtering / exclude_failed_from_consensus` | Keep a failed library's clusters out of the consensus union | `False` |
 | `filtering / tss_min_reps` | Replicates a TSS must appear in to enter the consensus set | 1 |
 | `filtering / tss_merge`, `tss_merge_distance` | Merge the libraries' calls on their summits (calls whose summits lie within the distance form one TSS) or as the union of overlapping windows | `summit`, 25 |
+| `filtering / tss_region_gap` | TSSs on one strand within this many bp of each other form one TSS region | 100 |
 | `filtering / tss_sensitive_min_reps` | Replicates needed by a consensus TSS that only csrnatss's sensitive calls support | 2 |
 | `annotation / enable`, `gff3`, `te_id_pattern`, `te_gene_biotype` | Annotate the final TSSs (needs the GTF), optionally with gene symbols and transposable elements from a GFF3 | `false` |
 | `filtering / tss_min_cpm`, `tss_min_samples` | CPM filter applied before TMMwsp normalization | 0, 1 |
@@ -135,6 +136,7 @@ covers each of them properly.
 | `qc_five_prime`, `qc_complexity` | Per-library 5′-end precision and library complexity, feeding the final QC table. |
 | `qc_final_tss` | The final QC table, re-derived from `tss.final.bed` rather than copied from the initial one. |
 | `generate_normalized_bw` | Raw bedGraphs scaled using the TMMwsp-adjusted library sizes of retained TSSs, with input-called regions optionally masked. |
+| `tss_regions` | Groups the final TSSs into TSS regions (`filtering / tss_region_gap`), with each region's counts summed from its TSSs. |
 | `install_tssutils`, `tss_shape`, `annotate_tss` | With `annotation / enable` and a GTF: installs the vendored tssUtils, measures each final TSS's shape in every library with `csrnatss shape`, and annotates the final TSSs with tssUtils. |
 | `run_info` | Provenance: pipeline version and commit, resolved config, reference/index and executable hashes, and installed Python, R and conda package versions. |
 
@@ -152,6 +154,8 @@ files under `qc/`.
 | `tss.final.in.raw.txt` | Raw counts for the same set in the input libraries, used by the final QC. |
 | `norm_factors.txt` | edgeR TMMwsp factors and per-million multipliers based on retained TSS counts. |
 | `tss.consensus.bed` | The consensus set before filtering. |
+| `tss.regions.bed`, `tss.regions.members.txt` | TSS regions: final TSSs on one strand within `tss_region_gap` (100 bp) of each other, so a broad promoter with several initiation sites is one region. BED score is the number of TSSs; the members table gives each TSS's region. |
+| `tss.regions.raw.txt`, `tss.regions.cpm.txt` | Raw counts and CPM per region, the sums of its TSSs'. |
 | `tss.consensus.sizes.txt` | Per library and cluster: total reads, reads at `tss_srna_sizes` lengths, and the share held by the 1 to `tss_top_sizes_max` commonest lengths. Holds cluster names alone while both size filters are off, since nothing then reads the tag directories. |
 | `bw/{sample}.rpm.{pos,neg}.bw` | BigWigs scaled by TMMwsp-adjusted retained-TSS library sizes, one per strand. Reverse-strand scores are negative; `rpm` is a legacy filename label. |
 | `qc_final_{cs,in}.txt` | Per-library QC on the filtered set. |

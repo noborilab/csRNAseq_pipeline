@@ -8,139 +8,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Optional annotation of the final TSSs (`annotation/enable`, off by default; needs the
-  GTF). tssUtils (v0.2.2) is vendored in `workflow/tools` and installed by the new
-  `install_tssutils` rule; `tss_shape` runs `csrnatss shape` for the thick BEDs and the
-  per-library entropy and diversity tables, and `annotate_tss` writes
-  `annotation/tss.final.anno.txt` (TSS class, nearest feature, divergent partner, CPM)
-  and the bidirectional BEDs. `annotation/gff3`, `te_id_pattern` and `te_gene_biotype`
-  add symbols and transposable elements. On six Arabidopsis shoot libraries the outputs
-  match the project's own annotation script. GenomicFeatures and txdbmaker join the
-  environment files.
-- csrnatss as a TSS caller (`program/homer/tss/program: csrnatss`), vendored at v0.8.1
-  in `workflow/tools` and built by `build_tool` like bfqutils and bam2td, so TSS calling
-  no longer needs HOMER. It takes a FASTA genome (`program/homer/genome` when that is a
-  file, `genome_fasta` otherwise) and reads gzipped tag directories directly. Its default
-  mode places clusters 50 bp apart and drops small-RNA-like clusters and spikes.
-  `program/homer/tss/sensitive: true` adds its sensitive tier (clusters found without the
-  local background filter that carry an initiator), whose calls the summits carry as a
-  tier, and a consensus TSS supported only by them needs
-  `filtering/tss_sensitive_min_reps` (2) libraries of one sample. The new
-  `e2e/csrnatss` test runs the pipeline with it, with and without the sensitive tier.
-- Optional gzipped tag directories (`program/homer/tagdir/compress`, off by default),
-  about a sixth of the size. Every step that reads tags streams the `.tags.tsv.gz` files
-  directly; `find_tss_initial` unpacks the two directories it needs into its shadow
-  directory for HOMER, which cannot read them. Results are identical to a run with plain
-  tag directories, which the new `e2e/gzip_tagdir` test checks.
-- bfqutils (v1.5.0) and bam2td (v0.3.1) are vendored in `workflow/tools` and built on the
-  first run by the new `build_tool` rule, against the zlib, libdeflate and htslib in the
-  conda environment, which now lists the compiler and those libraries explicitly.
-  Neither needs installing by hand any more, and the versions travel with the
-  workflow; `workflow/tools/vendor.sh` refreshes a copy from an upstream tag and records
-  the commit in its `VENDORED` file. `program/bfqutils/executable` and
-  `program/bam2td/executable` point at existing binaries instead. Compared with the
-  bfqutils v1.3.0 and bam2td v0.1.0 previously on the test machine's PATH, trimmed reads
-  (14 and 21 million single-end reads) and tag directories (two Arabidopsis libraries)
-  are identical. bam2td now keeps duplicate- and QC-fail-flagged reads, as HOMER does;
-  the pipeline's aligners flag neither, and `filtering/exclude_flags` can drop them. The
-  Singularity recipe installs the htslib bundled with samtools for the bam2td build and
-  no longer builds either tool itself.
-- Optional `input_control` sample-table column for csRNA libraries without a matched
-  input. `matched` (the default) keeps the current pairing requirement, `none` calls
-  TSSs without `-i`, and `skip_calling` processes a library without calling it, which
-  makes a run signal-only when every csRNA library carries it. A `skip_calling`
-  library in a run with called libraries is still quantified and normalised, but takes
-  no part in the filters, the called libraries' TMM fit or their replicate
-  correlations, so their outputs match a run without it. Input-derived QC
-  columns read `NA` for unpaired libraries, the `qc/min_log2_fold` gate is skipped for
-  them, the csRNA/input ratio filter counts paired libraries only, and a run with no
-  input libraries at all writes empty input-side tables. The QC tables gain an
-  `InputControl` column; every other output of a fully paired run is unchanged.
+- csrnatss (v0.8.1) as a TSS caller: `program/homer/tss/program: csrnatss`. It takes a
+  FASTA genome, reads gzipped tag directories and needs no HOMER install.
+  `program/homer/tss/sensitive: true` adds its sensitive tier; consensus TSSs supported
+  only by sensitive calls need `filtering/tss_sensitive_min_reps` (2) replicates. Input
+  libraries are called without its read filters or the sensitive tier.
+- TSS regions: `tss_regions` groups final TSSs within `filtering/tss_region_gap`
+  (100 bp) into `tss.regions.bed`, with members and summed counts.
+- Optional annotation of the final TSSs (`annotation/enable`, needs the GTF): TSS classes,
+  nearest features and bidirectional regions from the vendored tssUtils (v0.2.2), thick
+  BEDs and shape tables from `csrnatss shape`. Matches the shoot project's own
+  annotation script.
+- Optional `input_control` sample-table column: `matched` (default), `none` (call
+  without `-i`) or `skip_calling` (quantify without calling or influencing filters,
+  normalisation and correlations). QC tables gain an `InputControl` column.
+- Optional gzipped tag directories (`program/homer/tagdir/compress`), about a sixth of
+  the size, with identical results.
+- bfqutils (v1.5.0), bam2td (v0.3.1), csrnatss and tssUtils are vendored in
+  `workflow/tools` and built on the first run; `program/<tool>/executable` points at an
+  existing binary instead. bam2td now keeps duplicate- and QC-fail-flagged reads, as
+  HOMER does.
 
 ### Changed
-- The consensus set is now built from the calls' summits (`filtering/tss_merge: summit`,
-  the new default): the new `tss_summits` rule finds each csRNA call's position with the
-  most reads in its tag directory, and calls whose summits lie within
-  `filtering/tss_merge_distance` (25 bp) form one TSS, whose region is cut halfway to the
-  next one so that nearby initiation sites stay apart. On six Arabidopsis shoot libraries
-  with HOMER's calls this gave more consensus TSSs (67,446 against 57,290 with
-  `tss_min_reps: 1`), a larger share at annotated TSSs, fewer in exon interiors, and far
-  fewer regions joining two annotated TSSs (15 against 91). This changes the consensus
-  set of an existing project on rerun; `tss_merge: union` restores the previous merge.
-- `find_tss_initial`'s command changed again (the caller and the unpacking of gzipped
-  tags became params), so the code rerun trigger redoes TSS calling in an existing
-  results directory even with HOMER; `--rerun-triggers mtime` avoids it.
-- The `find_tss_initial` command now builds its `-i` argument from a param, so
-  Snakemake's default code rerun trigger will redo TSS calling and every step after it
-  in an existing results directory, although HOMER receives the same command for paired
-  libraries. Pass `--rerun-triggers mtime` to process only new or changed samples.
-- `tss_size_composition_library` and `qc_complexity` stream the tag files through
-  `scripts/size_composition.awk` and `scripts/complexity.awk` instead of loading the
-  library, or a whole chromosome of it, into R, and neither they nor
-  `merge_size_composition.R` load rtracklayer any more, which alone took about 800 MB to
-  read one BED file. On the eight Arabidopsis test libraries the outputs are identical
-  and peak memory falls from 0.9-1.2 GB to 130-155 MB per job, mostly faster too. Their
-  memory reservations drop from 4-6 GB to 500 MB, so more of them run at once under a
-  memory cap. data.table is no longer used.
-- `qc_five_prime` computes 5'-end precision in base R instead of rtracklayer and
-  GenomicRanges, with identical results on the test panel at 3-5 times less memory
-  (190-420 MB against 1.0-1.4 GB) and 3-5 times faster. Memory reservations are
-  tightened to match: `qc_five_prime` 1 GB (was 3), `make_tagdir` 2 GB (was 4) and
-  `merge_initial_tss` 500 MB (was 2 GB).
-- Every HOMER step other than TSS calling is replaced by a streaming script that holds
-  only the regions in memory, not the tag directory, the genome or its annotation:
-  - Quantification (`annotatePeaks.pl -raw`, seven calls) is `scripts/count_tags.sh`,
-    which counts one tag directory per thread. Counts match annotatePeaks exactly on
-    the Arabidopsis test panel, at 4-17 MB of memory instead of about 390 MB. The
-    tables keep the ID, coordinate and per-library count columns the pipeline reads and
-    drop HOMER's annotation columns, so `tss.consensus.homer.raw.txt` no longer carries
-    the nearest-gene annotation an installed HOMER genome added to it.
-  - Raw bedGraphs (`makeUCSCfile -style tss -raw`) are `scripts/tags_to_bedgraph.sh`,
-    one pass for both strands at constant memory. The decompressed files are identical
-    to makeUCSCfile's, and the gzip files are now byte-identical between runs.
-  - `pos2bed.pl` is `scripts/pos2bed.awk`, with identical output.
-  - `makeTagDirectory -update -checkGC` is gone. `scripts/make_tagdir.py` writes the two
-    summaries the pipeline reads: `tagLengthDistribution.txt`, identical to HOMER's,
-    and `fivePrimeBase.txt`, the base at each tag's 5' end, which replaces `tagFreq.txt`
-    as the source of `Freq1A`. It reads only the bases the tags sit on through the
-    FASTA index instead of loading the genome, and counts every tag where HOMER skipped
-    those within a fragment length of a chromosome end, so `Freq1A` can move in the
-    fourth decimal place (by at most 6e-4 on the test panel, more on the 80 kb test
-    genome). TSS calls do not depend on the files `-update` wrote: calls from tag
-    directories built with and without it agree in every column except HOMER's
-    nearest-transcript annotation, which differs as much between two runs on the same
-    input.
+- Consensus TSSs are merged on call summits (`filtering/tss_merge: summit`, within
+  `tss_merge_distance` of 25 bp) instead of the union of overlapping windows, so nearby
+  initiation sites stay separate. `tss_merge: union` restores the old merge.
+- Every HOMER step except TSS calling is replaced by streaming scripts
+  (`count_tags.sh`, `tags_to_bedgraph.sh`, `pos2bed.awk`, `make_tagdir.py`) with
+  identical counts and bedGraphs at a fraction of the memory. Quantification tables drop
+  HOMER's annotation columns, and `Freq1A` now comes from `fivePrimeBase.txt` (it can
+  move in the fourth decimal place).
+- Size composition, complexity and 5'-end precision no longer load whole libraries into
+  R; memory reservations are lowered to match.
+- `find_tss_initial`'s command changed, so existing results directories redo TSS calling
+  and everything after it; use `--rerun-triggers mtime` to avoid that.
 
 ### Removed
-- pigz is no longer a dependency. bfqutils v1.5.0 compresses the trimmed reads itself
-  with libdeflate, at the size gzip's default level gave in about 40% of the time on
-  one thread (1.2 s against 3.0 s per million reads; pigz on four threads took 0.8 s),
-  with identical reads after decompression. `program/bfqutils/use_pigz` and
-  `pigz_threads` are retired, with a warning when set, and
-  `program/bfqutils/compression_level` (default 6) sets the level; 1 is about twice as
-  fast again for files about a fifth larger. The trim step now always takes two threads.
-- bedtools is no longer a dependency. Its only use, the strand-aware merge in
-  `merge_initial_tss`, is now `workflow/scripts/merge_tss.sh` (sort and awk), which
-  merges overlapping and book-ended intervals exactly as `bedtools merge -s` did. It is
-  dropped from the conda environments, the Singularity recipe and the run manifest.
+- bedtools and pigz are no longer dependencies. `program/bfqutils/use_pigz` and
+  `pigz_threads` are retired in favour of `program/bfqutils/compression_level`.
 
 ### Fixed
-- The example `config/config.yaml` passed `-checkGC`, a makeTagDirectory option, to
-  bam2td through `program/homer/tagdir/extra_args`, which bam2td rejects, so
-  `make_tagdir` failed with the shipped config. It is now empty.
-- `run_info.txt` records the bfqutils version, which it never did (bfqutils has no
-  `--version`), and the paths and vendored commits of the bfqutils and bam2td a run
-  used.
-- Honour `program.bfqutils.sequencing_adapter` for single-end trimming instead of
-  silently using bfqutils' built-in adapter. Paired-end merging remains
-  overlap-based and receives no adapter option.
-
-### Tests
-- `test_tss_summits.py` checks summits on plain and gzipped tags, with overlapping calls,
-  ties and calls without reads; the consensus unit test covers both merges, with fixtures
-  whose summits split one window into two TSSs.
-- Exercise single-end trimming with default and custom adapters, adapter changes
-  on restart, and paired-end merging with a custom adapter configured.
+- The example config passed `-checkGC` to bam2td, which rejects it.
+- `run_info.txt` now records the versions and paths of the vendored tools.
+- `program/bfqutils/sequencing_adapter` is honoured for single-end trimming.
 
 ## [0.16.8] - 2026-09-21
 

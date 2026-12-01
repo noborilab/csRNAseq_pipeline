@@ -93,6 +93,8 @@ filtering:
   tss_merge_distance: 25
   # Replicates needed by a consensus TSS that only csrnatss's sensitive calls support
   tss_sensitive_min_reps: 2
+  # TSSs (initiation sites) within this many bp on one strand form one TSS region
+  tss_region_gap: 100
   # Drop libraries whose initial QC Status is FAIL from the consensus union. The union
   # is a union, so a contaminated library's spurious clusters otherwise enter the
   # shared set. False keeps the historical behaviour; a warning is printed either way.
