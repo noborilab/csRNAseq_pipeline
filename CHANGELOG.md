@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   detection across libraries, and per csRNA library its read lengths, TSS classes,
   enrichment over input, initiator and nucleotide composition, signal at annotated TSSs
   and TSS shape; the same plots as PDFs.
+- Thick BEDs and a shape table for TSS regions (`annotation/regions`, rule
+  `tss_region_shape`), with annotation enabled.
 - `filtering/tss_cpm_level`: the CPM filter judges TSS regions by default, keeping every
   TSS of a region that passes; `site` restores per-TSS filtering.
 - Gzipped GTFs. csrnatss (now v0.8.2) and the annotation read them directly; for HOMER,

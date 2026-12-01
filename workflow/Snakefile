@@ -468,7 +468,7 @@ FINAL_TARGETS = (
     + expand(OUTPUT_DIR + "/bw/{sample_cs}.rpm.{strand}.bw",
              sample_cs=CS_IDS, strand=["pos", "neg"])
     + (
-        [ANNO_DIR + "/tss.final.anno.txt", ANNO_DIR + "/bed_thick"]
+        [ANNO_DIR + "/tss.final.anno.txt", ANNO_DIR + "/bed_thick", ANNO_DIR + "/regions/bed_thick"]
         if ANNOTATE
         else []
     )
@@ -1523,6 +1523,58 @@ rule tss_shape:
                 [[ -e "$f" ]] || continue
                 b=$(basename "$f"); b=${{b#tss.}}
                 mv "$f" {output.per_library:q}/${{b%%.thick_*}}.tss.thick_${{b#*.thick_}}
+            done
+            rm -rf {params.tmp:q}
+        """
+
+
+rule tss_region_shape:
+    message:
+        "Measuring the shape of the TSS regions in every csRNA library"
+    input:
+        bed=OUTPUT_DIR + "/tss.regions.bed",
+        normfactors=OUTPUT_DIR + "/norm_factors.txt",
+        cpm=OUTPUT_DIR + "/tss.regions.cpm.txt",
+        td=expand(OUTPUT_DIR + "/tagdir/{sample_cs}", sample_cs=CS_IDS),
+        csrnatss=tool_input("csrnatss"),
+    output:
+        shape=ANNO_DIR + "/regions/tss.regions.shape.txt",
+        thick=expand(
+            ANNO_DIR + "/regions/tss.regions.thick_{t}.bed",
+            t=["max", "max.size1", "median", "median.size1"],
+        ),
+        per_library=directory(ANNO_DIR + "/regions/bed_thick"),
+    log:
+        OUTPUT_DIR + "/qc/tss_region_shape.log",
+    benchmark:
+        OUTPUT_DIR + "/qc/tss_region_shape.benchmark.txt",
+    threads: 4
+    resources:
+        mem_mb=2000,
+    params:
+        csrnatss=tool_cmd("csrnatss"),
+        min_cpm=ANNO.get("thick_min_cpm", 1),
+        genome=f"-genome {SHAPE_GENOME}" if SHAPE_GENOME else "",
+        tmp=ANNO_DIR + "/regions/shape_tmp",
+        dir=ANNO_DIR + "/regions",
+    shell:
+        # As tss_shape, on the TSS regions: the thick part marks where initiation
+        # concentrates across all of a region's TSSs.
+        """
+            rm -rf {params.tmp:q} {output.per_library:q}
+            mkdir -p {params.tmp:q} {output.per_library:q}
+            {params.csrnatss} shape {input.td} -regions {input.bed} \
+                -normFactors {input.normfactors} -cpm {input.cpm} -minCPM {params.min_cpm} \
+                -thick q1_q9,q2_q8,q5,max,median {params.genome} -cpu {threads} \
+                -o {params.tmp:q}/tss > {log:q} 2>&1
+            mv {params.tmp:q}/tss.shape.txt {output.shape:q}
+            for t in max max.size1 median median.size1; do
+                mv {params.tmp:q}/tss.thick_$t.bed {params.dir:q}/tss.regions.thick_$t.bed
+            done
+            for f in {params.tmp:q}/tss.*.thick_*.bed; do
+                [[ -e "$f" ]] || continue
+                b=$(basename "$f"); b=${{b#tss.}}
+                mv "$f" {output.per_library:q}/${{b%%.thick_*}}.regions.thick_${{b#*.thick_}}
             done
             rm -rf {params.tmp:q}
         """

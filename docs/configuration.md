@@ -281,7 +281,9 @@ TE copies become `teTSS`, and `te_gene_biotype` (`other` in TAIR12) does the sam
 genes. `promoter_distance` (200 bp) and `divergent_distance` (500 bp) set the promoter
 window and the pairing of opposite-strand TSSs, `bidir_strict_width` the widths kept in
 `bidir.filt.minimal_strict.bed`, and `thick_min_cpm` the CPM a TSS needs in a library for
-that library's thick BEDs. With these settings on the six Arabidopsis shoot libraries the
+that library's thick BEDs. `tss_region_shape` writes the same thick BEDs and shape table
+for the TSS regions in `annotation/regions`, where the thick part marks where initiation
+concentrates across all of a region's TSSs. With these settings on the six Arabidopsis shoot libraries the
 annotation table, the bidirectional BEDs and the thick BEDs were identical to those the
 project's own annotation script wrote, and the entropy and diversity values agreed to
 within 1e-14. Enhancers, TSS-enhancer correlations and spreadsheet copies are left to

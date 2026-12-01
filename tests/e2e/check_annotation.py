@@ -65,6 +65,18 @@ def main(outdir):
                 fail(f"missing {path}")
     ok("cross-library and per-library thick BEDs written")
 
+    regions = [l.split("\t")[3] for l in rows(os.path.join(outdir, "tss.regions.bed"))]
+    for t in ("max", "max.size1", "median", "median.size1"):
+        bed = rows(os.path.join(anno_dir, "regions", f"tss.regions.thick_{t}.bed"))
+        if not bed or len(bed) > len(regions) or not {l.split("\t")[3] for l in bed} <= set(regions):
+            fail(f"regions/tss.regions.thick_{t}.bed does not match tss.regions.bed")
+    for lib in libraries:
+        for q in ("q1_q9", "q2_q8", "q5"):
+            path = os.path.join(anno_dir, "regions", "bed_thick", f"{lib}.regions.thick_{q}.bed")
+            if not os.path.exists(path):
+                fail(f"missing {path}")
+    ok(f"region thick BEDs written for {len(regions)} regions")
+
     for f in ("bidir.ncTSS.bed", "bidir.filt.minimal.bed", "bidir.filt.minimal_strict.bed"):
         if not os.path.exists(os.path.join(anno_dir, f)):
             fail(f"missing annotation/{f}")

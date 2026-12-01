@@ -77,14 +77,18 @@ metrics <- c("TotalReads", "PctNuclear", "csFRiP", "csEnrichment", "sDepletion",
 present <- if (is.null(qc)) character() else
   metrics[metrics %in% names(qc) & vapply(metrics, function(m)
     m %in% names(qc) && any(is.finite(suppressWarnings(as.numeric(qc[[m]])))), logical(1))]
-for (page in seq_len(max(1, ceiling(length(present) / 9)))) {
-  these <- present[(page - 1) * 9 + seq_len(9)]
-  these <- these[!is.na(these)]
+# Spread evenly over pages of at most 9, each sized to its panels (3 across).
+npages <- max(1, ceiling(length(present) / 9))
+pages <- split(present, ceiling(seq_along(present) / ceiling(length(present) / npages)))
+if (!length(pages)) pages <- list(character())
+for (page in seq_along(pages)) {
+  these <- pages[[page]]
+  nrow_p <- max(1, ceiling(length(these) / 3))
   add_panel("Summary", sprintf("summary_metrics_%d", page), sprintf("QC metrics (%d)", page),
     "Each QC metric per csRNA library, red where the library's Status is FAIL; dashed lines are the QC gates.",
     function() {
       if (!length(these)) skip("no QC table")
-      op <- par(mfrow = c(3, 3), mar = c(4, 9, 2.5, 1), cex.axis = 0.7)
+      op <- par(mfrow = c(nrow_p, min(3, max(1, length(these)))), mar = c(4, 9, 2.5, 1), cex.axis = 0.7)
       on.exit(par(op))
       fail <- !is.na(qc$Status) & qc$Status == "FAIL"
       for (m in these) {
@@ -95,7 +99,7 @@ for (page in seq_len(max(1, ceiling(length(present) / 9)))) {
                 col = ifelse(fail, "firebrick", "steelblue"), border = NA)
         if (is.finite(g)) abline(v = g, lty = 2)
       }
-    }, height = 900)
+    }, height = 120 + 300 * nrow_p)
 }
 add_panel("Summary", "summary_libraries", "Library sizes and normalization",
   "Reads in retained TSSs per csRNA library and the TMMwsp factors (1 is no adjustment).",

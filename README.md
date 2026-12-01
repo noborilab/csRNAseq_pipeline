@@ -140,7 +140,7 @@ covers each of them properly.
 | `generate_normalized_bw` | Raw bedGraphs scaled using the TMMwsp-adjusted library sizes of retained TSSs, with input-called regions optionally masked. |
 | `qc_plots` | QC plots across libraries and per csRNA library, as PNGs with `qc/plots/index.html` to browse them and as PDFs. |
 | `tss_regions` | Groups the final TSSs into TSS regions (`filtering / tss_region_gap`), with each region's counts summed from its TSSs. |
-| `install_tssutils`, `tss_shape`, `annotate_tss` | With `annotation / enable` and a GTF: installs the vendored tssUtils, measures each final TSS's shape in every library with `csrnatss shape`, and annotates the final TSSs with tssUtils. |
+| `install_tssutils`, `tss_shape`, `tss_region_shape`, `annotate_tss` | With `annotation / enable` and a GTF: installs the vendored tssUtils, measures the shape of each final TSS and each TSS region in every library with `csrnatss shape`, and annotates the final TSSs with tssUtils. |
 | `run_info` | Provenance: pipeline version and commit, resolved config, reference/index and executable hashes, and installed Python, R and conda package versions. |
 
 ## Output
@@ -168,6 +168,7 @@ files under `qc/`.
 | `annotation/tss.final.anno.txt` | With `annotation / enable`: each final TSS's class (`pcTSS`, `ncTSS`, `teTSS`), location relative to the nearest feature, the feature and its symbol, divergent partner, and CPM in every library. |
 | `annotation/bidir.ncTSS.bed`, `bidir.filt.minimal.bed`, `bidir.filt.minimal_strict.bed` | Bidirectional non-coding TSS regions, and their narrow inner-peak versions (all, and 100 to 600 bp wide). |
 | `annotation/tss.final.thick_{max,median}[.size1].bed`, `annotation/bed_thick/{sample}.tss.thick_{q1_q9,q2_q8,q5}.bed` | Thick BEDs: the cross-library peak (the library with the highest peak, or the median peak position), and per library the 10 to 90, 20 to 80 percentile and median spans of TSSs at `annotation / thick_min_cpm` or more. |
+| `annotation/regions/tss.regions.thick_{max,median}[.size1].bed`, `annotation/regions/bed_thick/{sample}.regions.thick_{q1_q9,q2_q8,q5}.bed`, `annotation/regions/tss.regions.shape.txt` | The same thick BEDs and shape table for TSS regions, marking where initiation concentrates across all of a region's TSSs. |
 | `annotation/tss.final.{shannon,simpson}.txt`, `annotation/tss.shape.txt` | Per-library Shannon entropy and Simpson diversity of each TSS, and the full shape and read-feature table from `csrnatss shape`. |
 
 The bigWig multiplier is `1e6 / (TMMwsp factor × sum of retained TSS counts)`.
