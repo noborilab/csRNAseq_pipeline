@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   add symbols and transposable elements. On six Arabidopsis shoot libraries the outputs
   match the project's own annotation script. GenomicFeatures and txdbmaker join the
   environment files.
-- csrnatss as a TSS caller (`program/homer/tss/program: csrnatss`), vendored at v0.8.0
+- csrnatss as a TSS caller (`program/homer/tss/program: csrnatss`), vendored at v0.8.1
   in `workflow/tools` and built by `build_tool` like bfqutils and bam2td, so TSS calling
   no longer needs HOMER. It takes a FASTA genome (`program/homer/genome` when that is a
   file, `genome_fasta` otherwise) and reads gzipped tag directories directly. Its default
