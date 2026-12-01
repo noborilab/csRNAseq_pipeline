@@ -154,5 +154,21 @@ stopifnot(identical(with_skip$raw$TSS, without$raw$TSS),
 skip_factor <- with_skip$normfactors$norm.factors[with_skip$normfactors$sample == "condC_csrna1"]
 stopifnot(length(skip_factor) == 1L, is.finite(skip_factor), skip_factor > 0,
           "condC_csrna1" %in% names(with_skip$norm))
+# tss_cpm_level: a weak initiation site 50 bp from a strong one fails the CPM filter on
+# its own but stays with its region; an equally weak lone site goes either way.
+inputs$bed <- file.path(tmp, "regions.bed")
+writeLines(c("testchr1\t999\t1100\tTSS_1\t0\t+", "testchr1\t1149\t1250\tTSS_2\t0\t+",
+             "testchr1\t5999\t6100\tTSS_3\t0\t+"), inputs$bed)
+cs <- data.frame(PeakID = paste0("TSS_", 1:3), Chr = "testchr1", Start = c(1000, 1150, 6000),
+                 End = c(1100, 1250, 6100), Strand = "+", Annotation = NA, check.names = FALSE)
+cs[["condA_csrna1 Tag Count (1 of 1)"]] <- c(999990, 5, 5)
+params <- modifyList(params, list(min_cpm = 10, min_samples = 1, min_cs_in_ratio = 0,
+    cs_ids = "condA_csrna1", paired_in_ids = "condA_input1", called_ids = "condA_csrna1",
+    cpm_level = "site", region_gap = 100L))
+save_tables(); run_normalize()
+stopifnot(identical(read.delim(outputs$raw)$TSS, "TSS_1"))
+params$cpm_level <- "region"
+run_normalize()
+stopifnot(identical(read.delim(outputs$raw)$TSS, c("TSS_1", "TSS_2")))
 unlink(tmp, recursive = TRUE)
 cat("Filter regression tests passed\n")

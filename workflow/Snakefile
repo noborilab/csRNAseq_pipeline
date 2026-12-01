@@ -1,3 +1,4 @@
+import gzip
 import os
 import sys
 import shlex
@@ -147,11 +148,16 @@ def tool_input(name):
 # columns, which are then written as placeholders. Optional because the pipeline must keep
 # working for organisms with no annotation to hand.
 TSS_GTF = (config["program"]["homer"]["tss"].get("gtf") or "").strip()
-# Validated here because a wrong path otherwise fails deep inside HOMER.
+TSS_GTF_GZ = False
+# Validated here because a wrong path otherwise fails deep inside HOMER. It may be
+# gzipped: csrnatss and the annotation read it as it is, and for HOMER, which finds no
+# features in a gzipped GTF, rule unpack_gtf writes a plain copy.
 if TSS_GTF:
     if not os.path.isfile(TSS_GTF):
         sys.exit(f"ERROR: program/homer/tss/gtf does not exist: {TSS_GTF!r}")
-    with open(TSS_GTF) as _fh:
+    with open(TSS_GTF, "rb") as _fh:
+        TSS_GTF_GZ = _fh.read(2) == b"\x1f\x8b"
+    with (gzip.open(TSS_GTF, "rt") if TSS_GTF_GZ else open(TSS_GTF)) as _fh:
         _line = next((l for l in _fh if l.strip() and not l.startswith("#")), "")
     if len(_line.split("\t")) < 9:
         sys.exit(
@@ -185,10 +191,19 @@ if TSS_CSRNATSS:
         )
 else:
     TSS_GENOME = config["program"]["homer"]["genome"]
+# The GTF the caller reads: HOMER gets a plain copy of a gzipped one (rule unpack_gtf).
+CALLER_GTF = (
+    INTERMEDIATE_DIR + "/annotation.gtf"
+    if TSS_GTF and TSS_GTF_GZ and not TSS_CSRNATSS
+    else TSS_GTF
+)
 # How collect_consensus_tss merges the libraries' calls: on their summits (the default),
 # which needs each call's summit from rule tss_summits, or as the union of overlapping
 # windows.
 TSS_MERGE = config["filtering"].get("tss_merge", "summit")
+
+# QC plots (rule qc_plots): PNGs, PDFs and a page to browse them in qc/plots.
+QC_PLOTS = bool((config.get("qc", {}) or {}).get("plots", True))
 
 # Annotation of the final TSSs (rules tss_shape and annotate_tss): classes and nearest
 # features from the GTF with the vendored tssUtils, bidirectional regions, and thick BEDs
@@ -457,6 +472,7 @@ FINAL_TARGETS = (
         if ANNOTATE
         else []
     )
+    + ([OUTPUT_DIR + "/qc/plots/index.html"] if QC_PLOTS else [])
     if CALLING
     else []
 )
@@ -815,6 +831,17 @@ rule make_tagdir:
         """
 
 
+rule unpack_gtf:
+    message:
+        "Unpacking the gzipped GTF for HOMER"
+    input:
+        TSS_GTF if TSS_GTF else [],
+    output:
+        INTERMEDIATE_DIR + "/annotation.gtf",
+    shell:
+        "gzip -dc {input:q} > {output:q}"
+
+
 rule find_tss_initial:
     message:
         "Calling TSSs for {wildcards.sample}"
@@ -824,7 +851,7 @@ rule find_tss_initial:
     input:
         sample=OUTPUT_DIR + "/tagdir/{sample}",
         match=lambda wildcards: control_tagdir(wildcards.sample) or [],
-        gtf=TSS_GTF if TSS_GTF else [],
+        gtf=CALLER_GTF if CALLER_GTF else [],
         caller=tool_input("csrnatss") if TSS_CSRNATSS else [],
     shadow:
         "minimal"
@@ -865,7 +892,7 @@ rule find_tss_initial:
         size=config["program"]["homer"]["tss"]["size"],
         ntags=config["program"]["homer"]["tss"]["ntagthreshold"],
         opt=config["program"]["homer"]["tss"]["extra_args"],
-        gtf=(f"-gtf {TSS_GTF}" if TSS_GTF else ""),
+        gtf=(f"-gtf {CALLER_GTF}" if CALLER_GTF else ""),
         pseudo=config["program"]["homer"]["tss"]["pseudo_count"],
         deffold=config["program"]["homer"]["tss"]["default_log2_fold"],
         localfold=config["program"]["homer"]["tss"]["local_fold"],
@@ -1336,6 +1363,8 @@ rule normalize_tss_quantification:
     params:
         min_cpm=config["filtering"].get("tss_min_cpm", 0),
         min_samples=config["filtering"].get("tss_min_samples", 1),
+        cpm_level=config["filtering"].get("tss_cpm_level", "region"),
+        region_gap=config["filtering"].get("tss_region_gap", 100),
         min_cs_in_ratio=config["filtering"].get("tss_min_cs_in_ratio", 0),
         min_ratio_samples=config["filtering"].get("tss_min_ratio_samples", 1),
         srna_sizes=" ".join(
@@ -1353,6 +1382,49 @@ rule normalize_tss_quantification:
         called_ids=" ".join(CALL_CS_IDS),
     script:
         "scripts/normalize_tss_quantification.R"
+
+
+rule qc_plots:
+    message:
+        "Drawing the QC plots"
+    input:
+        qc=OUTPUT_DIR + "/qc_final_cs.txt",
+        normfactors=OUTPUT_DIR + "/norm_factors.txt",
+        cpm=OUTPUT_DIR + "/tss.final.cpm.txt",
+        regions=OUTPUT_DIR + "/tss.regions.cpm.txt",
+        td=expand(OUTPUT_DIR + "/tagdir/{sample}", sample=list(sampletab["id"])),
+        tss=expand(OUTPUT_DIR + "/tss/{sample}.tss.txt", sample=CALL_CS_IDS),
+        bw=expand(OUTPUT_DIR + "/bw/{sample}.rpm.{strand}.bw", sample=CS_IDS, strand=["pos", "neg"]),
+        summits=(
+            expand(OUTPUT_DIR + "/bed/{sample}.tss.summits.txt", sample=CALL_CS_IDS)
+            if TSS_MERGE == "summit"
+            else []
+        ),
+    output:
+        html=OUTPUT_DIR + "/qc/plots/index.html",
+        summary=OUTPUT_DIR + "/qc/plots/summary.pdf",
+        per_library=expand(OUTPUT_DIR + "/qc/plots/{sample}.pdf", sample=CALL_CS_IDS),
+    benchmark:
+        OUTPUT_DIR + "/qc/qc_plots.benchmark.txt",
+    resources:
+        mem_mb=4000,
+    params:
+        ids=" ".join(sampletab["id"]),
+        sample_names=" ".join(sampletab["sample_name"]),
+        sample_types=" ".join(sampletab["sample_type"]),
+        called=" ".join(CALL_CS_IDS),
+        controls=" ".join(get_matching_sample(s) or "NA" for s in CALL_CS_IDS),
+        min_cs_frip=MIN_CS_FRIP_FINAL,
+        min_pct_nuclear=MIN_PCT_NUCLEAR_FINAL,
+        min_log2_fold=MIN_LOG2_FOLD,
+        fasta=SHAPE_GENOME,
+        gtf=TSS_GTF,
+        tagdir_dir=OUTPUT_DIR + "/tagdir",
+        tss_dir=OUTPUT_DIR + "/tss",
+        bed_dir=OUTPUT_DIR + "/bed",
+        bw_dir=OUTPUT_DIR + "/bw",
+    script:
+        "scripts/qc_plots.R"
 
 
 rule tss_regions:

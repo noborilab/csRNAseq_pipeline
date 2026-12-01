@@ -95,6 +95,8 @@ filtering:
   tss_sensitive_min_reps: 2
   # TSSs (initiation sites) within this many bp on one strand form one TSS region
   tss_region_gap: 100
+  # tss_min_cpm judges TSS regions (keeping all their TSSs) or single TSSs ("site")
+  tss_cpm_level: region
   # Drop libraries whose initial QC Status is FAIL from the consensus union. The union
   # is a union, so a contaminated library's spurious clusters otherwise enter the
   # shared set. False keeps the historical behaviour; a warning is printed either way.
@@ -126,6 +128,8 @@ files:
   intermediate_dir: "results"
 
 qc:
+  # QC plots and a page to browse them in results/qc/plots
+  plots: true
   # Exclude these chromosomes from tag directories; retain their counts for PctNuclear.
   organelle_chroms: ["Pt", "Mt"]
   mirnas: "/Users/gok24jef/csRNAseq/data/Araport11_miRNA.bed"

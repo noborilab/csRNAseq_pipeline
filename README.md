@@ -95,7 +95,7 @@ covers each of them properly.
 | `chrom_sizes` | Two-column TSV that decides which chromosomes survive the whole pipeline. Omit organellar chromosomes here to exclude them | required |
 | `program / genome_index` | Aligner index, built from `genome_fasta` when it is absent | required |
 | `program / homer / genome` | An installed HOMER genome name, or a path to your own genome FASTA | required |
-| `program / homer / tss / gtf` | Gene annotation for HOMER, which you only need to supply when `program / homer / genome` is a plain FASTA, since installed HOMER genomes bring their own. With no annotation from either source, HOMER cannot pick a per-library enrichment threshold and falls back silently to `default_log2_fold`. Adding one changes your TSS calls, so it is better not to switch mid-project | empty |
+| `program / homer / tss / gtf` | Gene annotation (plain or gzipped) for TSS calling, which you only need to supply when `program / homer / genome` is a plain FASTA, since installed HOMER genomes bring their own. With no annotation from either source, HOMER cannot pick a per-library enrichment threshold and falls back silently to `default_log2_fold`. Adding one changes your TSS calls, so it is better not to switch mid-project | empty |
 | `program / homer / tss / pseudo_count`, `default_log2_fold`, `local_fold` | HOMER's own thresholds, exposed | HOMER's values |
 | `program / homer / tss / program`, `sensitive` | The TSS caller (`findcsRNATSS.pl`, `findcsRNATSR.pl` or the vendored `csrnatss`), and with csrnatss its sensitive tier | `findcsRNATSS.pl`, `false` |
 | `qc / organelle_chroms` | Chromosomes treated as organellar when computing `PctNuclear` | `["Pt", "Mt"]` |
@@ -105,6 +105,8 @@ covers each of them properly.
 | `filtering / tss_min_reps` | Replicates a TSS must appear in to enter the consensus set | 1 |
 | `filtering / tss_merge`, `tss_merge_distance` | Merge the libraries' calls on their summits (calls whose summits lie within the distance form one TSS) or as the union of overlapping windows | `summit`, 25 |
 | `filtering / tss_region_gap` | TSSs on one strand within this many bp of each other form one TSS region | 100 |
+| `filtering / tss_cpm_level` | Whether `tss_min_cpm` judges TSS regions (keeping all their TSSs) or single TSSs | `region` |
+| `qc / plots` | Draw the QC plots and the page to browse them | `true` |
 | `filtering / tss_sensitive_min_reps` | Replicates needed by a consensus TSS that only csrnatss's sensitive calls support | 2 |
 | `annotation / enable`, `gff3`, `te_id_pattern`, `te_gene_biotype` | Annotate the final TSSs (needs the GTF), optionally with gene symbols and transposable elements from a GFF3 | `false` |
 | `filtering / tss_min_cpm`, `tss_min_samples` | CPM filter applied before TMMwsp normalization | 0, 1 |
@@ -136,6 +138,7 @@ covers each of them properly.
 | `qc_five_prime`, `qc_complexity` | Per-library 5′-end precision and library complexity, feeding the final QC table. |
 | `qc_final_tss` | The final QC table, re-derived from `tss.final.bed` rather than copied from the initial one. |
 | `generate_normalized_bw` | Raw bedGraphs scaled using the TMMwsp-adjusted library sizes of retained TSSs, with input-called regions optionally masked. |
+| `qc_plots` | QC plots across libraries and per csRNA library, as PNGs with `qc/plots/index.html` to browse them and as PDFs. |
 | `tss_regions` | Groups the final TSSs into TSS regions (`filtering / tss_region_gap`), with each region's counts summed from its TSSs. |
 | `install_tssutils`, `tss_shape`, `annotate_tss` | With `annotation / enable` and a GTF: installs the vendored tssUtils, measures each final TSS's shape in every library with `csrnatss shape`, and annotates the final TSSs with tssUtils. |
 | `run_info` | Provenance: pipeline version and commit, resolved config, reference/index and executable hashes, and installed Python, R and conda package versions. |
@@ -161,6 +164,7 @@ files under `qc/`.
 | `qc_final_{cs,in}.txt` | Per-library QC on the filtered set. |
 | `qc/qc_initial_{cs,in}.txt` | Per-library QC on the merged initial set, and the source of the `Status` that gates the consensus. |
 | `run_info.txt` | Provenance for the run. |
+| `qc/plots/index.html` | A page to browse the QC plots: QC metrics against their gates, library sizes and TMM factors, read lengths, correlation and PCA, replicate scatters and detection across libraries; and per csRNA library its read lengths against its input, TSS classes, enrichment over input, initiator and nucleotide composition, signal at annotated TSSs and TSS shape. The same plots are in `summary.pdf` and `{sample}.pdf`. |
 | `annotation/tss.final.anno.txt` | With `annotation / enable`: each final TSS's class (`pcTSS`, `ncTSS`, `teTSS`), location relative to the nearest feature, the feature and its symbol, divergent partner, and CPM in every library. |
 | `annotation/bidir.ncTSS.bed`, `bidir.filt.minimal.bed`, `bidir.filt.minimal_strict.bed` | Bidirectional non-coding TSS regions, and their narrow inner-peak versions (all, and 100 to 600 bp wide). |
 | `annotation/tss.final.thick_{max,median}[.size1].bed`, `annotation/bed_thick/{sample}.tss.thick_{q1_q9,q2_q8,q5}.bed` | Thick BEDs: the cross-library peak (the library with the highest peak, or the median peak position), and per library the 10 to 90, 20 to 80 percentile and median spans of TSSs at `annotation / thick_min_cpm` or more. |

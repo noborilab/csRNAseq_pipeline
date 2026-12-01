@@ -426,6 +426,15 @@ properties:
           summits of one group. Replicate summits of the same TSS fall on
           the same base three times in four and within 25 bp nine times in
           ten.
+      tss_cpm_level:
+        type: string
+        enum: ["region", "site"]
+        default: "region"
+        description: >
+          What tss_min_cpm and tss_min_samples judge. "region" sums the CPM of
+          the TSSs within tss_region_gap of each other and keeps every TSS of a
+          region that passes, so the weaker initiation sites of an expressed
+          promoter stay; "site" judges each TSS alone.
       tss_region_gap:
         type: integer
         minimum: 0
@@ -594,6 +603,13 @@ properties:
   qc:
     type: object
     properties:
+      plots:
+        type: boolean
+        default: true
+        description: >
+          Draw the QC plots: PNGs and PDFs in <output_dir>/qc/plots and an
+          index.html to browse them, with a summary across libraries and a
+          section per called csRNA library.
       organelle_chroms:
         type: array
         items:

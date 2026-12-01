@@ -99,7 +99,7 @@ run_validate() {
         trim align make_tagdir find_tss_initial make_raw_bedgraph
         gather_stats merge_initial_tss
         quantify_initial_cs_tss quantify_initial_in_tss qc_initial_tss
-        tss_summits collect_consensus_tss quantify_final_tss tss_regions
+        tss_summits collect_consensus_tss quantify_final_tss tss_regions qc_plots
         tss_size_composition_library tss_size_composition
         normalize_tss_quantification run_info
         quantify_final_in_tss qc_final_tss generate_normalized_bw
@@ -374,6 +374,7 @@ run_e2e() {
         2>&1
     python tests/e2e/assertions.py "$tmp" --no-annotation
     python tests/e2e/check_regions.py "$tmp"
+    python tests/e2e/check_qc_plots.py "$tmp" --expect-drawn lengths initiator nucleotides
 
     echo ""
     echo "--- e2e: CPM filter (min_cpm=10000, min_samples=3) ---"
@@ -395,7 +396,9 @@ run_e2e() {
     echo "--- e2e: optional -gtf wiring ---"
     local tmp3 cfg3
     tmp3=$(mktemp -d)
-    cfg3=$(make_cfg "$tmp3" "$tmp3" "$tmp3/index/genome.fa" --gtf tests/data/annotation.gtf)
+    # Gzipped, which HOMER cannot read: the pipeline unpacks it for HOMER (unpack_gtf).
+    gzip -c tests/data/annotation.gtf > "$tmp3/annotation.gtf.gz"
+    cfg3=$(make_cfg "$tmp3" "$tmp3" "$tmp3/index/genome.fa" --gtf "$tmp3/annotation.gtf.gz")
     trap "rm -rf $tmp3 $cfg3" EXIT
 
     snakemake \
@@ -406,6 +409,7 @@ run_e2e() {
     python tests/e2e/assertions.py "$tmp3" --skip-golden
     python tests/e2e/check_annotation_wiring.py "$tmp3"
     python tests/e2e/check_annotation.py "$tmp3"
+    python tests/e2e/check_qc_plots.py "$tmp3" --expect-drawn lengths classes enrichment metaplot
 }
 
 run_ratio_e2e() {
@@ -474,17 +478,22 @@ run_csrnatss_e2e() {
     for mode in default sensitive; do
         echo ""
         echo "--- e2e: csrnatss ($mode) ---"
-        extra=()
-        [[ $mode == sensitive ]] && extra=(--sensitive)
         tmp=$(mktemp -d)
+        # The sensitive run reads a gzipped GTF, as csrnatss can.
+        extra=(--gtf tests/data/annotation.gtf)
+        if [[ $mode == sensitive ]]; then
+            gzip -c tests/data/annotation.gtf > "$tmp/annotation.gtf.gz"
+            extra=(--sensitive --gtf "$tmp/annotation.gtf.gz")
+        fi
         cfg=$(make_cfg "$tmp" "$tmp" "$tmp/index/genome.fa" --tss-program csrnatss \
-            --compress-tagdirs --gtf tests/data/annotation.gtf ${extra[@]+"${extra[@]}"})
+            --compress-tagdirs "${extra[@]}")
         snakemake --cores 4 -s workflow/Snakefile --configfile "$cfg" 2>&1 || {
             rm -rf "$tmp" "$cfg"; return 1; }
         python tests/e2e/assertions.py "$tmp" --skip-golden && \
             python tests/e2e/check_csrnatss.py "$mode" "$tmp" && \
             python tests/e2e/check_annotation.py "$tmp" && \
-            python tests/e2e/check_regions.py "$tmp" || {
+            python tests/e2e/check_regions.py "$tmp" && \
+            python tests/e2e/check_qc_plots.py "$tmp" --expect-drawn lengths shape metaplot || {
             rm -rf "$tmp" "$cfg"; return 1; }
         rm -rf "$tmp" "$cfg"
     done

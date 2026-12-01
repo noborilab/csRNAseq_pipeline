@@ -235,6 +235,21 @@ TSSs more than 50 bp apart against 91; with `tss_min_reps: 2` the counts were 45
 200 bp gain more from it. Switching between the two changes an existing project's
 consensus set and everything quantified from it.
 
+## `filtering / tss_cpm_level`
+
+What `tss_min_cpm` and `tss_min_samples` judge. With `region` (the default) the consensus
+TSSs are grouped as `tss_regions` groups the final ones, their counts summed, and every
+TSS of a region that passes is kept, so the weaker initiation sites of a well-expressed
+promoter are not filtered away one by one. `site` judges each TSS alone, as before.
+
+## `qc / plots`
+
+On by default. `qc_plots` writes `qc/plots/index.html`, a page to browse every plot, with
+the same plots as PNGs and in `summary.pdf` and one PDF per called csRNA library. Plots
+whose data a run lacks say so: TSS classes, enrichment and the metaplot need the GTF, the
+initiator plot needs a genome FASTA and summit merging, and TSS shape needs csrnatss as
+the caller. It takes about a minute for six Arabidopsis libraries.
+
 ## `filtering / tss_region_gap`
 
 With summit merging, each final TSS is one initiation site, so a broad promoter is several

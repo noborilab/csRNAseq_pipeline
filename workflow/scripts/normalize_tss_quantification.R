@@ -31,15 +31,32 @@ is_called <- if (is.null(called_ids)) {
 }
 if (!any(is_called)) stop("no called csRNA library in the consensus quantification")
 
-# CPM filter on library-size CPM (before TMM, per edgeR best practice)
+# CPM filter on library-size CPM (before TMM, per edgeR best practice). With
+# filtering/tss_cpm_level "region" (the default) it judges TSS regions: the consensus
+# TSSs are grouped as rule tss_regions groups the final ones (filtering/tss_region_gap),
+# and every TSS of a region that passes is kept, so that the weaker initiation sites of
+# a well-expressed promoter are not filtered one by one. "site" judges each TSS alone.
 min_cpm     <- snakemake@params[["min_cpm"]]
 min_samples <- snakemake@params[["min_samples"]]
+cpm_level   <- snakemake@params[["cpm_level"]]
+if (is.null(cpm_level)) cpm_level <- "site"
 libsizes <- colSums(quant_m)
-cpm_lib  <- t(t(quant_m) / libsizes) * 1e6
-keep     <- rowSums(cpm_lib[, is_called, drop = FALSE] >= min_cpm) >= min_samples
+level_m  <- quant_m
+if (cpm_level == "region") {
+    gap <- as.integer(snakemake@params[["region_gap"]])
+    regions <- reduce(tss, min.gapwidth = gap + 1L, with.revmap = TRUE)
+    region_of <- integer(length(tss))
+    region_of[unlist(regions$revmap)] <- rep(seq_along(regions), lengths(regions$revmap))
+    tss_region <- region_of[match(rownames(quant_m), mcols(tss)[["name"]])]
+    level_m <- rowsum(quant_m, tss_region, reorder = FALSE)
+}
+cpm_lib  <- t(t(level_m) / libsizes) * 1e6
+pass     <- rowSums(cpm_lib[, is_called, drop = FALSE] >= min_cpm) >= min_samples
+keep     <- if (cpm_level == "region") pass[match(tss_region, as.integer(rownames(level_m)))] else pass
 quant_m  <- quant_m[keep, , drop = FALSE]
 tss      <- tss[mcols(tss)[["name"]] %in% rownames(quant_m)]
-cat("CPM filter: kept ", sum(keep), " of ", length(keep), " consensus TSSs\n", sep = "")
+cat("CPM filter (", cpm_level, " level): kept ", sum(keep), " of ", length(keep),
+    " consensus TSSs\n", sep = "")
 
 # Read-size composition filters.  Both read tss.consensus.sizes.txt from the
 # tss_size_composition rule, so neither needs an extra HOMER run, and both work the same

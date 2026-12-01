@@ -1,6 +1,6 @@
 tool	csrnatss
 upstream	https://github.com/noborilab/csrnatss
-ref	v0.8.1
-commit	9366b3a8615cccf69100f7c8c346bfb3af648331
-version	v0.8.1
+ref	v0.8.2
+commit	b2350a05c628f754a7075fcb300517d78e33155f
+version	v0.8.2
 kept	LICENSE AUTHORS NEWS Makefile src
