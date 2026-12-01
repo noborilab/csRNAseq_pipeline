@@ -500,17 +500,24 @@ filtering:
   tss_min_cpm: 1
   tss_min_samples: 2
   # Optional plant-specific screens; inspect losses at known promoters first.
-  tss_srna_sizes: [21, 22, 23, 24, 25]
-  tss_max_srna_fraction: 0.5
   tss_top_sizes_n: 2
   tss_max_top_sizes_fraction: 0.8
+  tss_srna_sizes: [21, 22, 23, 24, 25]  # mostly redundant with csrnatss, see below
+  tss_max_srna_fraction: 0.5
   tss_srna_min_reads: 100
   tss_srna_min_samples: 1
-qc:
-  min_pct_nuclear: 75
-  min_s_depletion: 3
-  max_pretrna_pct: 1
 ```
+
+These act on the consensus and its counts, so they apply whichever caller you use. With
+`sensitive: true`, `tss_min_reps: 2` brings core TSSs up to the two replicates that
+sensitive-only TSSs already need. The small-RNA size screen matters most with HOMER:
+csrnatss already drops clusters whose median read length is 24 nt or less, which is nearly
+the same test made library by library, so after csrnatss the screen mostly catches TSSs
+that one library called cleanly but another, with a wider size selection, shows full of
+small RNAs.
+The top-lengths filter has no counterpart in either caller (csrnatss's spike filter looks
+at reads piled on one position, not in one length), and can catch processed fragments
+longer than 24 nt that pass the median-length filter.
 
 Calibrate the QC thresholds against known good and bad libraries before using them to
 exclude anything (see [QC status](#qc-status)). Note that `tss_min_reps` requires support
