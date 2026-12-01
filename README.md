@@ -205,11 +205,11 @@ differ, but only where a tool records its own command line, absolute paths inclu
 - [`tests/README.md`](tests/README.md), the test suite and its fixtures.
 - `CHANGELOG.md`, what changed and why, release by release.
 
-## Licence
-
-GNU General Public License v3.0. See [`LICENSE`](LICENSE) for the full text.
-
 ## AI disclosure
 
 AI coding assistants were used in the making of this pipeline, including its code, tests and
 documentation.
+
+## Licence
+
+GNU General Public License v3.0. See [`LICENSE`](LICENSE) for the full text.
