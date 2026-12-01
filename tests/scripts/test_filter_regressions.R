@@ -32,6 +32,28 @@ run_consensus()
 bed <- import(cons_output[[1]])
 stopifnot(length(bed) == 5L, !any(start(bed) == 7001L), !any(start(bed) <= 5200L & end(bed) > 5000L))
 cons_params$merge <- "union"
+# Tiers: a group of sensitive calls only needs tss_sensitive_min_reps (2) libraries of one
+# sample. Marking the calls at 1075 (all three libraries) and 7100 (condB's alone) as
+# sensitive keeps the first, which condA has twice, and drops the second.
+saved <- cons_params
+tierdir <- file.path(tmp, "tiers"); dir.create(tierdir)
+file.copy(list.files(cons_params$bed_dir, full.names = TRUE), tierdir)
+for (f in list.files(tierdir, "summits", full.names = TRUE)) {
+    x <- read.delim(f, header = FALSE)
+    x$V4 <- ifelse(x$V2 %in% c(1075, 7100), "sensitive", "core")
+    write.table(x, f, sep = "\t", quote = FALSE, row.names = FALSE, col.names = FALSE)
+}
+cons_params <- modifyList(cons_params, list(bed_dir = tierdir, merge = "summit", min_reps = 1L,
+                                            sensitive_min_reps = 2L))
+run_consensus()
+bed <- import(cons_output[[1]])
+minus <- as.character(strand(bed)) == "-"
+stopifnot(length(bed) == 7L, !any(minus & start(bed) <= 7200L & end(bed) > 7000L),
+          any(start(bed) <= 1075L & end(bed) >= 1075L))
+cons_params$sensitive_min_reps <- 1L
+run_consensus()
+stopifnot(length(import(cons_output[[1]])) == 8L)
+cons_params <- saved
 qc <- read.delim(cons_input$qc_cs)
 qc$Status[qc$Sample == "condA_csrna2"] <- "FAIL"
 cons_input$qc_cs <- file.path(tmp, "qc.txt")

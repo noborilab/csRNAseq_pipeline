@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Refresh a vendored tool from its upstream git repository.
 #
-#   bash workflow/tools/vendor.sh <bfqutils|bam2td> <upstream checkout> <ref>
+#   bash workflow/tools/vendor.sh <bfqutils|bam2td|csrnatss> <upstream checkout> <ref>
 #
 # Replaces workflow/tools/<tool> with the source at <ref> (a tag, ideally) and records
 # where it came from in workflow/tools/<tool>/VENDORED. Only what the build needs is
@@ -17,6 +17,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 case "$tool" in
     bfqutils) drop=(src/zlib.h src/zconf.h) ;;
     bam2td)   drop=(src/htslib src/zlib.h src/zconf.h) ;;
+    csrnatss) drop=() ;;
     *) echo "unknown tool: $tool" >&2; exit 1 ;;
 esac
 commit=$(git -C "$upstream" rev-parse --verify "$ref^{commit}")
@@ -26,7 +27,7 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 git -C "$upstream" archive "$commit" LICENSE AUTHORS NEWS Makefile src | tar -x -C "$tmp"
-for path in "${drop[@]}"; do rm -rf "${tmp:?}/$path"; done
+for path in ${drop[@]+"${drop[@]}"}; do rm -rf "${tmp:?}/$path"; done
 find "$tmp" -name '*.o' -delete
 rm -rf "${here:?}/$tool"
 mkdir -p "$here/$tool"
@@ -37,6 +38,6 @@ cp -R "$tmp"/. "$here/$tool"/
     printf 'ref\t%s\n' "$ref"
     printf 'commit\t%s\n' "$commit"
     printf 'version\t%s\n' "$(git -C "$upstream" describe --tags --always "$commit")"
-    printf 'omitted\t%s\n' "${drop[*]} libs/ test/"
+    printf 'omitted\t%s\n' "${drop[*]+${drop[*]} }libs/ test/"
 } > "$here/$tool/VENDORED"
 echo "vendored $tool $(git -C "$upstream" describe --tags --always "$commit") ($commit)"

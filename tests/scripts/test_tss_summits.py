@@ -32,11 +32,15 @@ BED = (
     "c2\t500\t600\tD\t10\t+\n"
 )
 EXPECTED = [
-    ["1", "105", "4"],
-    ["2", "180", "6"],
-    ["3", "300", "5"],   # 300 and 305 tie on the - strand; the lower coordinate wins
-    ["4", "550", "0"],   # no reads: the centre of 501-600
+    ["1", "105", "4", "core"],
+    ["2", "180", "6", "core"],
+    ["3", "300", "5", "core"],   # 300 and 305 tie on the - strand; the lower coordinate wins
+    ["4", "550", "0", "core"],   # no reads: the centre of 501-600
 ]
+# A caller table with csrnatss's Tier column, matched on the BED name.
+TABLE = ("#tssClusterID\tchr\tstart\tend\tstrand\tTier\n"
+         "B\tc1\t120\t200\t+\tsensitive\nA\tc1\t100\t120\t+\tcore\n"
+         "C\tc1\t281\t320\t-\tcore\nD\tc2\t501\t600\t+\tsensitive\n")
 
 
 def write_tagdir(path: Path, compress: bool) -> None:
@@ -52,13 +56,16 @@ def write_tagdir(path: Path, compress: bool) -> None:
 
 
 class TssSummitTests(unittest.TestCase):
-    def run_summits(self, compress: bool):
+    def run_summits(self, compress: bool, table: str = None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_tagdir(root / "td", compress)
             (root / "calls.bed").write_text(BED)
-            out = subprocess.run(["bash", str(SCRIPT), str(root / "calls.bed"), str(root / "td")],
-                                 check=True, capture_output=True, text=True).stdout
+            args = ["bash", str(SCRIPT), str(root / "calls.bed"), str(root / "td")]
+            if table is not None:
+                (root / "tss.txt").write_text(table)
+                args.append(str(root / "tss.txt"))
+            out = subprocess.run(args, check=True, capture_output=True, text=True).stdout
             return [line.split("\t") for line in out.splitlines()]
 
     def test_plain(self):
@@ -66,6 +73,15 @@ class TssSummitTests(unittest.TestCase):
 
     def test_gzipped(self):
         self.assertEqual(self.run_summits(True), EXPECTED)
+
+    def test_tiers(self):
+        got = self.run_summits(False, TABLE)
+        self.assertEqual([r[3] for r in got], ["core", "sensitive", "core", "sensitive"])
+        self.assertEqual([r[:3] for r in got], [r[:3] for r in EXPECTED])
+
+    def test_table_without_tiers(self):
+        table = TABLE.replace("\tTier", "\tOther")
+        self.assertEqual(self.run_summits(False, table), EXPECTED)
 
 
 if __name__ == "__main__":

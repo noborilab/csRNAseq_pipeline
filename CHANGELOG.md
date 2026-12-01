@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- csrnatss as a TSS caller (`program/homer/tss/program: csrnatss`), vendored at v0.8.0
+  in `workflow/tools` and built by `build_tool` like bfqutils and bam2td, so TSS calling
+  no longer needs HOMER. It takes a FASTA genome (`program/homer/genome` when that is a
+  file, `genome_fasta` otherwise) and reads gzipped tag directories directly. Its default
+  mode places clusters 50 bp apart and drops small-RNA-like clusters and spikes.
+  `program/homer/tss/sensitive: true` adds its sensitive tier (clusters found without the
+  local background filter that carry an initiator), whose calls the summits carry as a
+  tier, and a consensus TSS supported only by them needs
+  `filtering/tss_sensitive_min_reps` (2) libraries of one sample. The new
+  `e2e/csrnatss` test runs the pipeline with it, with and without the sensitive tier.
 - Optional gzipped tag directories (`program/homer/tagdir/compress`, off by default),
   about a sixth of the size. Every step that reads tags streams the `.tags.tsv.gz` files
   directly; `find_tss_initial` unpacks the two directories it needs into its shadow
@@ -48,6 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tss_min_reps: 1`), a larger share at annotated TSSs, fewer in exon interiors, and far
   fewer regions joining two annotated TSSs (15 against 91). This changes the consensus
   set of an existing project on rerun; `tss_merge: union` restores the previous merge.
+- `find_tss_initial`'s command changed again (the caller and the unpacking of gzipped
+  tags became params), so the code rerun trigger redoes TSS calling in an existing
+  results directory even with HOMER; `--rerun-triggers mtime` avoids it.
 - The `find_tss_initial` command now builds its `-i` argument from a param, so
   Snakemake's default code rerun trigger will redo TSS calling and every step after it
   in an existing results directory, although HOMER receives the same command for paired

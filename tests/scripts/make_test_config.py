@@ -35,6 +35,10 @@ def main():
     p.add_argument("--top-sizes-n", type=int, default=None)
     p.add_argument("--tss-merge", choices=["summit", "union"], default=None,
                    help="Set filtering.tss_merge")
+    p.add_argument("--tss-program", default=None,
+                   help="Set program.homer.tss.program (e.g. csrnatss)")
+    p.add_argument("--sensitive", action="store_true",
+                   help="Set program.homer.tss.sensitive")
     p.add_argument("--exclude-failed", action="store_true",
                    help="Set filtering.exclude_failed_from_consensus")
     p.add_argument("--min-cs-frip", type=float, default=None,
@@ -104,6 +108,10 @@ def main():
         cfg["filtering"]["exclude_failed_from_consensus"] = True
     if args.tss_merge is not None:
         cfg["filtering"]["tss_merge"] = args.tss_merge
+    if args.tss_program is not None:
+        cfg["program"]["homer"]["tss"]["program"] = args.tss_program
+    if args.sensitive:
+        cfg["program"]["homer"]["tss"]["sensitive"] = True
     if args.min_cs_frip is not None:
         cfg["qc"]["min_cs_frip"] = args.min_cs_frip
     if args.min_cs_frip_final is not None:

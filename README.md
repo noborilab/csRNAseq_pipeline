@@ -38,6 +38,13 @@ yaml first if you still want to use the environment files.
   releases recorded in `workflow/tools/*/VENDORED`, since those are the versions the
   pipeline is tested against.
 
+TSS calling can also run without HOMER: with `program / homer / tss / program: csrnatss`
+the pipeline builds [csrnatss](https://github.com/noborilab/csrnatss), vendored in
+`workflow/tools` like the two above, a C port of `findcsRNATSS.pl` that takes a genome
+FASTA and the GTF. It adds two things HOMER lacks, read filters against small-RNA-like
+clusters and an optional sensitive tier (`sensitive: true`); see the configuration guide.
+HOMER is then not needed at all.
+
 Installing a HOMER genome with `perl configureHomer.pl -install tair10` is optional, and
 convenient when one exists for your organism, since those genomes come with their own
 annotation. If there is none, or you would rather not install it, point
@@ -90,12 +97,14 @@ covers each of them properly.
 | `program / homer / genome` | An installed HOMER genome name, or a path to your own genome FASTA | required |
 | `program / homer / tss / gtf` | Gene annotation for HOMER, which you only need to supply when `program / homer / genome` is a plain FASTA, since installed HOMER genomes bring their own. With no annotation from either source, HOMER cannot pick a per-library enrichment threshold and falls back silently to `default_log2_fold`. Adding one changes your TSS calls, so it is better not to switch mid-project | empty |
 | `program / homer / tss / pseudo_count`, `default_log2_fold`, `local_fold` | HOMER's own thresholds, exposed | HOMER's values |
+| `program / homer / tss / program`, `sensitive` | The TSS caller (`findcsRNATSS.pl`, `findcsRNATSR.pl` or the vendored `csrnatss`), and with csrnatss its sensitive tier | `findcsRNATSS.pl`, `false` |
 | `qc / organelle_chroms` | Chromosomes treated as organellar when computing `PctNuclear` | `["Pt", "Mt"]` |
 | `qc / min_cs_frip`, `min_pct_nuclear`, `min_log2_fold` | Gates behind `Status` in the initial QC table, which is the table that can change a run | 0.9, 90, unset |
 | `qc / min_cs_frip_final`, `min_pct_nuclear_final` | Gates for the final QC table, which measures a different region and so needs its own | fall back to the above |
 | `filtering / exclude_failed_from_consensus` | Keep a failed library's clusters out of the consensus union | `False` |
 | `filtering / tss_min_reps` | Replicates a TSS must appear in to enter the consensus set | 1 |
 | `filtering / tss_merge`, `tss_merge_distance` | Merge the libraries' calls on their summits (calls whose summits lie within the distance form one TSS) or as the union of overlapping windows | `summit`, 25 |
+| `filtering / tss_sensitive_min_reps` | Replicates needed by a consensus TSS that only csrnatss's sensitive calls support | 2 |
 | `filtering / tss_min_cpm`, `tss_min_samples` | CPM filter applied before TMMwsp normalization | 0, 1 |
 | `filtering / tss_srna_sizes` | Read lengths to treat as uncapped small RNA, dropping clusters dominated by them | `[]` |
 | `filtering / tss_max_top_sizes_fraction` | Drops clusters concentrated in their own commonest read lengths, catching contaminants no size list names | 1, disabled |
@@ -109,7 +118,7 @@ covers each of them properly.
 | `trim` | Adapter trimming and length truncation, with bfqutils. |
 | `align` | Alignment with bwa-aln, bwa-mem, STAR, bowtie2 or hisat2, then MAPQ and length filtering. Counts the unfiltered alignment on the way past into `qc/{sample}.aln.raw.txt`. |
 | `make_tagdir` | Tag directory from the BAM, with bam2td. |
-| `find_tss_initial` | Per-library TSS calling with HOMER, using the paired input library as background. Runs on input libraries too, whose calls are used for QC and small-RNA masking. |
+| `find_tss_initial` | Per-library TSS calling with HOMER or csrnatss, using the paired input library as background. Runs on input libraries too, whose calls are used for QC and small-RNA masking. |
 | `make_raw_bedgraph` | Strand-separated raw 5′-end bedGraphs, streamed from the tag directory by `scripts/tags_to_bedgraph.sh`. |
 | `gather_stats` | Read counts, organellar counts, read-length summary and tag frequencies from the tag directories, plus the alignment loss from the per-library summaries. |
 | `merge_initial_tss` | Strand-aware merge of the per-library TSS BEDs, dropping chromosomes absent from `chrom_sizes`. |

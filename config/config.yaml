@@ -63,7 +63,12 @@ program:
       gtf: ""
       # findcsRNATSS.pl is a legacy shim for findcsRNATSR.pl. Their output is
       # identical; TSR needs HOMER's bin on PERL5LIB, so the shim stays the default.
+      # csrnatss is a vendored C port of findcsRNATSS.pl that needs no HOMER install
+      # and takes a FASTA genome (homer/genome if it is a file, genome_fasta
+      # otherwise); with it, sensitive: true adds TSSs found without the local
+      # background filter that carry an initiator.
       program: "findcsRNATSS.pl"
+      sensitive: false
       # HOMER's own defaults, exposed so they can be tuned. pseudo_count stabilizes
       # low-count ratios; zero input alone does not guarantee a cluster will pass.
       pseudo_count: 1.0
@@ -86,6 +91,8 @@ filtering:
   # separate. "union" merges every chain of overlapping call windows instead.
   tss_merge: summit
   tss_merge_distance: 25
+  # Replicates needed by a consensus TSS that only csrnatss's sensitive calls support
+  tss_sensitive_min_reps: 2
   # Drop libraries whose initial QC Status is FAIL from the consensus union. The union
   # is a union, so a contaminated library's spurious clusters otherwise enter the
   # shared set. False keeps the historical behaviour; a warning is printed either way.

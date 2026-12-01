@@ -70,6 +70,16 @@ properties:
               An existing bam2td binary to use instead of the copy vendored in
               workflow/tools, which is otherwise built on the first run. Empty by
               default.
+      csrnatss:
+        type: object
+        properties:
+          executable:
+            type: string
+            default: ""
+            description: >
+              An existing csrnatss binary to use instead of the copy vendored in
+              workflow/tools, which is otherwise built on the first run when
+              program/homer/tss/program is csrnatss. Empty by default.
       alignment_threads:
         type: integer
         default: 1
@@ -286,10 +296,16 @@ properties:
                   annotation, which is the previous behaviour.
               program:
                 type: string
-                enum: ["findcsRNATSS.pl", "findcsRNATSR.pl"]
+                enum: ["findcsRNATSS.pl", "findcsRNATSR.pl", "csrnatss"]
                 default: "findcsRNATSS.pl"
                 description: >
-                  Which HOMER TSS caller to run. findcsRNATSS.pl prints "this
+                  Which TSS caller to run. csrnatss is a C port of
+                  findcsRNATSS.pl, vendored in workflow/tools and built on the
+                  first run, which needs no HOMER install, reads gzipped tag
+                  directories, takes a FASTA genome (program/homer/genome when
+                  that is a file, genome_fasta otherwise) and by default places
+                  clusters 50 bp apart and drops small-RNA-like ones and spikes;
+                  see its NOTES.md. The other two are HOMER's. findcsRNATSS.pl prints "this
                   program is a legacy placeholder - please use findcsRNATSR.pl
                   instead", and the two are the same program: their tables are
                   identical (verified on a 34,891-cluster library, zero differing
@@ -298,6 +314,17 @@ properties:
                   because findcsRNATSR.pl ships with an unpatched "use lib"
                   pointing at the author's own install, so it resolves
                   HomerConfig only when HOMER's bin directory is on PERL5LIB.
+              sensitive:
+                type: boolean
+                default: false
+                description: >
+                  With program csrnatss, also call sensitive TSSs: clusters found
+                  without the local background filter (-L 0) that pass an
+                  initiator (YRFrac) filter, reported next to the core ones.
+                  About a fifth more reproducible TSS loci on Arabidopsis shoot
+                  libraries; consensus TSSs supported only by sensitive calls
+                  need filtering/tss_sensitive_min_reps replicates. Needs a FASTA
+                  genome.
                   Check that inside your container before switching.
               pseudo_count:
                 type: number
@@ -399,6 +426,15 @@ properties:
           summits of one group. Replicate summits of the same TSS fall on
           the same base three times in four and within 25 bp nine times in
           ten.
+      tss_sensitive_min_reps:
+        type: integer
+        minimum: 1
+        default: 2
+        description: >
+          With tss_merge "summit" and csrnatss's sensitive tier, the
+          replicates a consensus TSS supported only by sensitive calls needs
+          (or tss_min_reps, if that is more). About 60 to 70% of the extra
+          sensitive loci reproduce, against nearly 90% of core ones.
       tss_min_cpm:
         type: number
         default: 0

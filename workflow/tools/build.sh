@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build a vendored tool against the libraries in the active environment.
 #
-#   bash workflow/tools/build.sh <bfqutils|bam2td> <output binary>
+#   bash workflow/tools/build.sh <bfqutils|bam2td|csrnatss> <output binary>
 #
 # The source is copied to a scratch directory first, so a read-only install (a container,
 # a shared checkout) builds as well as a writable one. zlib, libdeflate and, for bam2td,
@@ -48,6 +48,11 @@ case "$tool" in
     bam2td)
         CFLAGS="$cppflags" LDFLAGS="$ldflags" \
             make -C "$build" CC="$cc" release hts_dyn=1 z_dyn=1 deflate_dyn=1
+        ;;
+    csrnatss)
+        # Needs only zlib. Matching HOMER's numbers relies on the default floating point
+        # behaviour, so no -ffast-math or changed -ffp-contract here.
+        make -C "$build" CC="$cc" release CPPFLAGS="$cppflags" LDFLAGS="$ldflags"
         ;;
 esac
 mkdir -p "$(dirname "$out")"

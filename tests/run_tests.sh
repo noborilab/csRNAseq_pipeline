@@ -11,6 +11,7 @@
 #   unit      R-script unit tests via mini Snakefiles (requires R + edgeR + rtracklayer)
 #   e2e       Full end-to-end pipeline run (requires all pipeline tools)
 #   input-control  End-to-end runs of libraries without a matched input
+#   csrnatss  End-to-end with csrnatss as the TSS caller, with and without its sensitive tier
 #   star      End-to-end with STAR alignment
 #   bowtie2   End-to-end with bowtie2 alignment
 #   bwa-mem   End-to-end with bwa-mem alignment
@@ -463,6 +464,28 @@ run_input_control_e2e() {
     done
 }
 
+# ── csrnatss ──────────────────────────────────────────────────────────────────
+# The vendored csrnatss as the TSS caller, on gzipped tag directories (which it reads
+# without unpacking) with the GTF, and with its sensitive tier.
+run_csrnatss_e2e() {
+    local mode tmp cfg extra
+    for mode in default sensitive; do
+        echo ""
+        echo "--- e2e: csrnatss ($mode) ---"
+        extra=()
+        [[ $mode == sensitive ]] && extra=(--sensitive)
+        tmp=$(mktemp -d)
+        cfg=$(make_cfg "$tmp" "$tmp" "$tmp/index/genome.fa" --tss-program csrnatss \
+            --compress-tagdirs --gtf tests/data/annotation.gtf ${extra[@]+"${extra[@]}"})
+        snakemake --cores 4 -s workflow/Snakefile --configfile "$cfg" 2>&1 || {
+            rm -rf "$tmp" "$cfg"; return 1; }
+        python tests/e2e/assertions.py "$tmp" --skip-golden && \
+            python tests/e2e/check_csrnatss.py "$mode" "$tmp" || {
+            rm -rf "$tmp" "$cfg"; return 1; }
+        rm -rf "$tmp" "$cfg"
+    done
+}
+
 # ── gzipped tag directories ───────────────────────────────────────────────────
 # The default case twice, with plain and with gzipped tag directories. Everything read
 # from the tags must come out the same, and the compressed run must still pass the full
@@ -542,6 +565,10 @@ case "$CMD" in
         run_step "e2e/ratio" run_ratio_e2e
         run_step "e2e/input_control" run_input_control_e2e
         run_step "e2e/gzip_tagdir" run_gzip_tagdir_e2e
+        run_step "e2e/csrnatss" run_csrnatss_e2e
+        ;;
+    csrnatss)
+        run_step "e2e/csrnatss" run_csrnatss_e2e
         ;;
     ratio)
         run_step "e2e/ratio" run_ratio_e2e
@@ -572,13 +599,14 @@ case "$CMD" in
         run_step "e2e/ratio"   run_ratio_e2e
         run_step "e2e/input_control" run_input_control_e2e
         run_step "e2e/gzip_tagdir" run_gzip_tagdir_e2e
+        run_step "e2e/csrnatss" run_csrnatss_e2e
         run_step "e2e/STAR"    run_aligner_e2e "STAR"
         run_step "e2e/bowtie2" run_aligner_e2e "bowtie2"
         run_step "e2e/bwa-mem" run_aligner_e2e "bwa-mem"
         run_step "e2e/hisat2"  run_aligner_e2e "hisat2"
         ;;
     *)
-        echo "Usage: $0 [schema|validate|unit|e2e|ratio|input-control|gzip-tagdir|star|bowtie2|bwa-mem|hisat2|all] [-k]" >&2
+        echo "Usage: $0 [schema|validate|unit|e2e|ratio|input-control|gzip-tagdir|csrnatss|star|bowtie2|bwa-mem|hisat2|all] [-k]" >&2
         exit 1
         ;;
 esac

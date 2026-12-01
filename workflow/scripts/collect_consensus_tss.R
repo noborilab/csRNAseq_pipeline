@@ -108,7 +108,9 @@ union_consensus <- function() {
 # from tss_min_reps of its libraries. Its region spans its calls' windows, padded to
 # 150 bp around their centre, and is cut halfway to the summit of the next TSS on the
 # strand, so that nearby initiation sites stay apart without overlapping. A TSS's summit
-# is that of its call with the highest score.
+# is that of its call with the highest score. A group made only of sensitive calls (the
+# extra tier of csrnatss -sensitive) needs tss_sensitive_min_reps libraries of one sample
+# instead, when that is more, since those calls reproduce less often.
 read_calls <- function(id) {
   lines <- readLines(file.path(bed_dir, paste0(id, ".tss.bed")))
   lines <- lines[nzchar(lines) & !grepl("^(#|track|browser)", lines)]
@@ -119,8 +121,10 @@ read_calls <- function(id) {
                   stringsAsFactors = FALSE)
   x$score[is.na(x$score)] <- 0
   sm <- read.delim(file.path(bed_dir, paste0(id, ".tss.summits.txt")), header = FALSE,
-                   col.names = c("row", "summit", "reads"))
-  x$summit <- sm$summit[match(seq_len(nrow(x)), sm$row)]
+                   stringsAsFactors = FALSE)
+  k <- match(seq_len(nrow(x)), sm[[1]])
+  x$summit <- sm[[2]][k]
+  x$tier <- if (ncol(sm) >= 4) sm[[4]][k] else "core"
   if (anyNA(x$summit)) stop("the summits of ", id, " do not match its TSS calls; rerun tss_summits")
   x$id <- id
   x$sample_name <- input$sample_name[match(id, input$id)]
@@ -128,6 +132,8 @@ read_calls <- function(id) {
 }
 summit_consensus <- function() {
   d <- as.numeric(snakemake@params[["merge_distance"]])
+  sens_reps <- snakemake@params[["sensitive_min_reps"]]
+  sens_reps <- if (is.null(sens_reps)) 2L else as.integer(sens_reps)
   for (s in unique(input$sample_name)) {
     k <- sum(input$sample_name == s)
     if (k < nreps) message("Skipping ", s, ": ", k, " surviving libraries, but ", nreps, " required")
@@ -144,7 +150,13 @@ summit_consensus <- function() {
     cat('    ', s, ':\t', sum(per$sample_name == s & per$id >= nreps), ' TSSs\n', sep = '')
   }
   support <- tapply(per$id, per$grp, max)
-  calls <- calls[calls$grp %in% as.integer(names(support)[support >= nreps]), ]
+  has_core <- tapply(calls$tier != "sensitive", calls$grp, any)[names(support)]
+  need <- ifelse(has_core, nreps, max(nreps, sens_reps))
+  if (!all(has_core)) {
+    cat('    ', sum(!has_core), ' groups of sensitive calls only, ', sum(!has_core & support >= need),
+        ' with ', max(nreps, sens_reps), ' replicates\n', sep = '')
+  }
+  calls <- calls[calls$grp %in% as.integer(names(support)[support >= need]), ]
   if (!nrow(calls)) stop("no TSSs meet tss_min_reps after QC exclusion and replicate filtering")
   o <- order(calls$grp, -calls$score, calls$summit)
   top <- calls[o, ][!duplicated(calls$grp[o]), ]

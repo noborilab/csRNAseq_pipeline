@@ -1,0 +1,6 @@
+tool	csrnatss
+upstream	https://github.com/noborilab/csrnatss
+ref	v0.8.0
+commit	c190c34a399729042b2c40634f040375d4124193
+version	v0.8.0
+omitted	libs/ test/

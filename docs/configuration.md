@@ -166,6 +166,31 @@ Three HOMER thresholds are configurable, each defaulting to HOMER's own value:
 - `default_log2_fold` (1) is the threshold HOMER uses whenever it has no annotation.
 - `local_fold` (2) is the local enrichment required during initial TSS identification.
 
+### `program: csrnatss` and `sensitive`
+
+`csrnatss` runs the copy of [csrnatss](https://github.com/noborilab/csrnatss) vendored in
+`workflow/tools` (built on the first run; `program / csrnatss / executable` points at an
+existing binary instead). It is a C port of `findcsRNATSS.pl` that reproduces HOMER's
+calls exactly in its compatibility mode; the pipeline runs its default mode, which fixes
+HOMER's bugs and differs from it in three ways that change the calls. Clusters may be
+50 bp apart rather than 200, which separates the initiation sites of broad promoters.
+Clusters whose median read length is 24 nt or less (small RNAs) are dropped, and so are
+spikes, piles of 10 or more reads at one position without a pyrimidine-purine
+initiator. It takes a FASTA genome, `program / homer / genome` when that is a file and
+`genome_fasta` otherwise, reads gzipped tag directories without unpacking them, and uses
+the same size, threshold and GTF settings as HOMER. `extra_args` reaches it too, so
+`-minDist`, `-coreMinMedianLength` and the other options in its NOTES.md can be changed
+there.
+
+`sensitive: true` adds csrnatss's sensitive tier: clusters found again without the local
+background filter (`-L 0`), kept when most of their reads start on a pyrimidine-purine
+initiator, and reported next to the core clusters with a `Tier` column. On six
+Arabidopsis shoot libraries it found about a fifth more reproducible TSS loci and some
+8,000 new loci per library, two thirds of which reproduced in the other replicate. Those
+reproduce less often than core calls, so with `filtering / tss_merge: summit` a consensus
+TSS supported only by sensitive calls needs `filtering / tss_sensitive_min_reps` (2)
+libraries of one sample.
+
 ## `filtering / exclude_failed_from_consensus`
 
 The consensus set is a union, so a library that fails QC does not merely have poor

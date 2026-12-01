@@ -165,6 +165,26 @@ if TSS_GTF:
 # author's own install, so it only resolves HomerConfig when HOMER's bin directory is on
 # PERL5LIB. The default therefore stays on the legacy name.
 TSS_PROGRAM = config["program"]["homer"]["tss"].get("program", "findcsRNATSS.pl")
+# csrnatss (vendored, built by build_tool) is the alternative caller: a C port of
+# findcsRNATSS.pl that reads gzipped tag directories, needs no HOMER install and adds the
+# sensitive tier. It takes a FASTA genome rather than a HOMER genome name, so
+# program/homer/genome is used when it is a file and genome_fasta otherwise.
+TSS_CSRNATSS = TSS_PROGRAM == "csrnatss"
+TSS_SENSITIVE = bool(config["program"]["homer"]["tss"].get("sensitive", False))
+if TSS_SENSITIVE and not TSS_CSRNATSS:
+    sys.exit("ERROR: program/homer/tss/sensitive needs program/homer/tss/program: csrnatss")
+if TSS_CSRNATSS:
+    _genome = str(config["program"]["homer"].get("genome") or "")
+    TSS_GENOME = _genome if os.path.isfile(_genome) else (config.get("genome_fasta") or "none")
+    if TSS_GENOME != "none" and not os.path.isfile(TSS_GENOME):
+        sys.exit(f"ERROR: csrnatss needs a FASTA genome; {TSS_GENOME!r} does not exist")
+    if TSS_SENSITIVE and TSS_GENOME == "none":
+        sys.exit(
+            "ERROR: program/homer/tss/sensitive filters sensitive TSSs on their initiator, "
+            "which needs a FASTA genome (program/homer/genome or genome_fasta)"
+        )
+else:
+    TSS_GENOME = config["program"]["homer"]["genome"]
 # How collect_consensus_tss merges the libraries' calls: on their summits (the default),
 # which needs each call's summit from rule tss_summits, or as the union of overlapping
 # windows.
@@ -459,7 +479,7 @@ rule build_tool:
     message:
         "Building vendored {wildcards.tool}"
     wildcard_constraints:
-        tool="bfqutils|bam2td",
+        tool="bfqutils|bam2td|csrnatss",
     input:
         # Every vendored file, so a refresh with workflow/tools/vendor.sh rebuilds.
         source=lambda wildcards: sorted(
@@ -785,6 +805,7 @@ rule find_tss_initial:
         sample=OUTPUT_DIR + "/tagdir/{sample}",
         match=lambda wildcards: control_tagdir(wildcards.sample) or [],
         gtf=TSS_GTF if TSS_GTF else [],
+        caller=tool_input("csrnatss") if TSS_CSRNATSS else [],
     shadow:
         "minimal"
     output:
@@ -803,13 +824,16 @@ rule find_tss_initial:
         mem_mb=8000,
     params:
         prefix=OUTPUT_DIR + "/tss/{sample}",
-        prog=TSS_PROGRAM,
+        prog=(tool_cmd("csrnatss") + " call") if TSS_CSRNATSS else TSS_PROGRAM,
+        # csrnatss reads gzipped tags itself; HOMER needs plain ones unpacked.
+        unpack=0 if TSS_CSRNATSS else 1,
+        sensitive="-sensitive" if TSS_SENSITIVE else "",
         # findcsRNATSR.pl names its outputs .tsr.txt / .alltsr.txt where the legacy
         # findcsRNATSS.pl uses .tss.txt / .alltss.txt. The table contents are identical
         # (verified on a 34,891-cluster library: zero differing rows), so the rule just
         # renames TSR's output to the .tss.txt the rest of the pipeline expects.
         called=("tsr" if TSS_PROGRAM == "findcsRNATSR.pl" else "tss"),
-        genome=config["program"]["homer"]["genome"],
+        genome=TSS_GENOME,
         size=config["program"]["homer"]["tss"]["size"],
         ntags=config["program"]["homer"]["tss"]["ntagthreshold"],
         opt=config["program"]["homer"]["tss"]["extra_args"],
@@ -825,17 +849,24 @@ rule find_tss_initial:
         # and an unpacked copy in this job's shadow directory when they are gzipped,
         # since HOMER cannot read those.
         """
-            sample_td=$(bash {workflow.basedir}/scripts/plain_tagdir.sh {input.sample} unpacked)
+            plain() {{
+                if [[ {params.unpack} == 1 ]]; then
+                    bash {workflow.basedir}/scripts/plain_tagdir.sh "$1" unpacked
+                else
+                    echo "$1"
+                fi
+            }}
+            sample_td=$(plain {input.sample})
             control=""
             if [[ -n "{params.control_dir}" ]]; then
-                control="-i $(bash {workflow.basedir}/scripts/plain_tagdir.sh {params.control_dir} unpacked)"
+                control="-i $(plain {params.control_dir})"
             fi
             {params.prog} "$sample_td" $control \
                 -o {params.prefix} -genome {params.genome} \
                 -size {params.size} -ntagThreshold {params.ntags} \
                 -pseudoCount {params.pseudo} -defaultLog2Fold {params.deffold} \
                 -L {params.localfold} -cpu {threads} \
-                {params.gtf} {params.opt} > {log} 2>&1 || true
+                {params.gtf} {params.sensitive} {params.opt} > {log} 2>&1 || true
             if [[ "{params.called}" != "tss" && -f {params.prefix}.{params.called}.txt ]]; then
                 mv {params.prefix}.{params.called}.txt {output.tss}
                 for suffix in all{params.called}.txt {params.called}.txt.freq.tsv; do
@@ -1129,6 +1160,8 @@ rule tss_summits:
     input:
         bed=OUTPUT_DIR + "/bed/{sample}.tss.bed",
         td=OUTPUT_DIR + "/tagdir/{sample}",
+        # For the Tier column csrnatss -sensitive writes; every HOMER call is core.
+        tss=OUTPUT_DIR + "/tss/{sample}.tss.txt",
     output:
         OUTPUT_DIR + "/bed/{sample}.tss.summits.txt",
     benchmark:
@@ -1137,7 +1170,7 @@ rule tss_summits:
         # One streaming pass over the tag files; awk holds the calls and their running maxima.
         mem_mb=500,
     shell:
-        "bash {workflow.basedir}/scripts/tss_summits.sh {input.bed} {input.td} > {output}"
+        "bash {workflow.basedir}/scripts/tss_summits.sh {input.bed} {input.td} {input.tss} > {output}"
 
 
 rule collect_consensus_tss:
@@ -1162,6 +1195,7 @@ rule collect_consensus_tss:
         min_reps=config["filtering"]["tss_min_reps"],
         merge=TSS_MERGE,
         merge_distance=config["filtering"].get("tss_merge_distance", 25),
+        sensitive_min_reps=config["filtering"].get("tss_sensitive_min_reps", 2),
         # Only libraries that were called: a skip_calling library has no BED to read and
         # must not count towards tss_min_reps.
         ids=" ".join(list(CALL_TAB["id"])),

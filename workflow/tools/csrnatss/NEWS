@@ -1,0 +1,139 @@
+CHANGES IN VERSION 0.8.0 (2026-12-01)
+-------------------------------------
+
+* `call` in the default mode clusters with -minDist 50 unless given, and
+  applies read filters to every cluster: a median read length above 24 nt
+  (-coreMinMedianLength) and no spikes, i.e. 10 or more reads, 90% of them
+  at one position, without a YR initiator (-coreFilterSpikes). With
+  -homerCompat neither applies.
+
+* -sensitive adds a second set of TSS clusters found with -L 0 (or
+  -sensitiveL, -sensitiveLP, -sensitiveNtagThreshold, -sensitiveMinDist),
+  reported with the core ones and labelled in a new Tier column, with their
+  own read filters (-sensitiveMinYRFrac 0.5, -sensitiveMinMedianLength 24,
+  -sensitiveFilterSpikes yes; -coreMinYRFrac is off by default).
+  -tierOverlap core|sensitive|both chooses which of overlapping valid core
+  and sensitive clusters to keep (core).
+
+* `call` passes -LP and -localSize on to the clustering.
+
+* Clusters that centring moves onto the same coordinates are reported once
+  (new default-mode fix `dups`; 6 to 14% of rows at -minDist 50).
+
+CHANGES IN VERSION 0.7.0 (2026-11-30)
+-------------------------------------
+
+* New `shape` command: the TSS shape of given regions in one or more tag
+  directories as the tssUtils R package computes it from bigWigs (peak
+  position and score, Shannon entropy, Simpson diversity, score
+  percentiles), with -scale or -normFactors for the pipeline's normalized
+  bigWigs, and the per-library and cross-library thick BED files of the
+  pipeline's annotation (-thick). On the six TAIR12 shoot libraries all 22
+  thick BED files are identical to the pipeline's.
+
+* `call` writes <prefix>.shape.txt: the same metrics for each cluster from
+  its csRNA reads, plus report-only read features (initiator bases, YR
+  fractions, concentration, read lengths, duplication) and findPeaks'
+  dispersion and periodic ratios. Written by default (-noShape skips it),
+  and with -homerCompat only with -shape. About 5% more run time.
+
+* -z (or -gzip) on every command gzips each output file, with
+  deterministic bytes.
+
+CHANGES IN VERSION 0.6.0 (2026-11-30)
+-------------------------------------
+
+* `call` supports RNA-seq (-rna), with and without -gtf and -i: the RNAseq,
+  stableRNA and rev-RNA columns and their ratios, the RNA-seq filter with
+  its threshold (learned from the true and false positive regions with -gtf
+  and written to <prefix>.rnaDistribution.txt, capped by -maxRNALog2Fold,
+  -defaultLog2Fold otherwise), the stable/unstable calls (-stableThreshold)
+  and regulatory element codes, and the RNA-seq lines of stats.txt, with
+  -rnaRegion and -senseRegion. With -homerCompat the output matches
+  findcsRNATSS.pl on the six Arabidopsis shoot pairs with total RNA-seq,
+  about 7 times faster with -cpu 1 and 10 to 17 times with -cpu 4.
+
+* By default -noFilterRNA and -rnaseqStrand (+, - or both) now do what their
+  help text says; findcsRNATSS.pl ignores both, as -homerCompat does.
+
+CHANGES IN VERSION 0.5.0 (2026-11-30)
+-------------------------------------
+
+* -cpu now works: `call` (which accepted and ignored it) and `findpeaks`
+  process up to that many chromosomes at a time with POSIX threads, with
+  identical output for any value in both modes. On the six Arabidopsis
+  shoot pairs with -gtf and a genome, -cpu 4 runs 2.2 to 2.5 times faster
+  than -cpu 1, using 1.4 to 1.8 times the memory; the largest chromosome
+  and the serial annotation steps limit the gain beyond that.
+
+* New tests of -cpu 1, 2, 4 and 8 on a multi-chromosome case, and a
+  ThreadSanitizer build (make tsan).
+
+CHANGES IN VERSION 0.4.0 (2026-11-30)
+-------------------------------------
+
+* New -homerCompat option for `call` and `findpeaks`: the exact HOMER
+  behaviour of earlier versions, bugs included. `make test` runs the HOMER
+  comparisons in this mode.
+
+* By default csrnatss now fixes HOMER's bugs and nondeterminism while
+  keeping its method: sort ties are broken by position, strand and ID
+  instead of by the C library, every overlap is found in the false-positive
+  filter, ratios use unrounded counts, regions starting before the
+  chromosome are kept, the frequency file counts every position and reads
+  sequences cleanly, an invalid -pseudoCount is an error and a run without
+  valid clusters writes a complete report, reads at the start of identical
+  windows count in all of them, the closest-TSS gene columns keep their
+  values, and the findpeaks header reports the tag threshold. This changes
+  under 1% of clusters; NOTES.md lists each fix and its effect.
+
+* New tests of default mode that need no HOMER (make test-default).
+
+CHANGES IN VERSION 0.3.0 (2026-11-30)
+-------------------------------------
+
+* `call` now supports -gtf: the annotation block of findcsRNATSS.pl, with
+  the annotated TSS and exon regions from parseGTF.pl, the mergePeaks
+  annotation of the clusters, the true and false positive regions and the
+  input threshold learned from them (max CDF difference or -fisherExact),
+  <prefix>.inputDistribution.txt, the promoter-distal statistic and the
+  annotation columns. The nearest-TSS name columns, which HOMER fills in
+  Perl hash order, are chosen deterministically. About 18 times faster than
+  findcsRNATSS.pl with the Araport11 annotation, in less than half the
+  memory.
+
+* A log2 ratio equal to the input threshold no longer counts as over it
+  (csrnatss compared the printed ratio instead of the computed one).
+
+CHANGES IN VERSION 0.2.0 (2026-11-30)
+-------------------------------------
+
+* New `call` command: findcsRNATSS.pl end to end for runs without gene
+  annotation (no -gtf, -genome none or a FASTA file), with or without an
+  input library. It writes <prefix>.tss.txt, .alltss.txt, .stats.txt and,
+  with a FASTA genome, .tss.txt.freq.tsv with the same contents as HOMER
+  (rows of the TSS tables in a fixed order rather than Perl's hash order).
+  This includes the annotatePeaks.pl/getPeakTags quantification, the input
+  filter, the antisense counts, the nucleotide frequency histogram and
+  HOMER's fatal divisions by zero. About six times faster than
+  findcsRNATSS.pl on the test libraries.
+
+* Tag directories may hold gzip-compressed chromosome files
+  (<chr>.tags.tsv.gz, one or several gzip members), read through zlib with
+  output identical to the uncompressed directory. zlib is now required.
+
+CHANGES IN VERSION 0.1.0 (2026-11-30)
+-------------------------------------
+
+* First version, covering the first stage of findcsRNATSS.pl. The findpeaks
+  command clusters a tag directory into transcription start regions and
+  produces output identical to HOMER's `findPeaks <dir> -style tss` with
+  -size, -L, -LP, -localSize, -minDist, -ntagThreshold, -tagThreshold,
+  -norm and -gsize, apart from the "# cmd =" header line.
+
+* Tags are read one chromosome at a time, and each chromosome is read once
+  instead of six times, so it runs about four times faster than findPeaks in
+  a fifth of the memory on the Arabidopsis test libraries.
+
+* `make test` compares csrnatss with findPeaks across a parameter grid on
+  real, synthetic and generated edge-case tag directories.
