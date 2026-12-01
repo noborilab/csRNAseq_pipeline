@@ -208,3 +208,8 @@ differ, but only where a tool records its own command line, absolute paths inclu
 ## Licence
 
 GNU General Public License v3.0. See [`LICENSE`](LICENSE) for the full text.
+
+## AI disclosure
+
+AI coding assistants were used in the making of this pipeline, including its code, tests and
+documentation.
