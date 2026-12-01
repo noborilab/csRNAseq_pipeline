@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-01
+
 ### Changed
 - The schema default for `program/hisat2/extra_params` now matches the example config,
   `--very-sensitive --no-spliced-alignment --no-softclip`; it was `--very-sensitive`,
@@ -708,7 +710,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read is forward-strand, which had crashed `rtracklayer::export.bw()`.
 - `zcat` on macOS cannot decompress `.gz` files; replaced with `gzip -dc` throughout.
 
-[Unreleased]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.8...v0.17.0
 [0.16.8]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.7...v0.16.8
 [0.16.7]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.6...v0.16.7
