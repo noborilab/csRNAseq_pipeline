@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- QC plots of the share of each TSS's reads that start on a YR initiator, against the YR
+  share of the flanking sequence (csrnatss only): per csRNA library, for its calls and its
+  matched input's calls, and in the summary, every csRNA library's calls overlaid.
+
+### Fixed
+- The background bars of the "Initiator at summits" QC plot were blank whenever the
+  caller's frequency table held a missing value.
+
 ## [0.19.0] - 2026-12-02
 
 ### Added

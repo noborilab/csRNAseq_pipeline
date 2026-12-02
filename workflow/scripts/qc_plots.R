@@ -66,6 +66,31 @@ lengths_of <- function(id) {
 }
 len_tabs <- setNames(lapply(all_ids, lengths_of), all_ids)
 
+dinucs <- as.vector(t(outer(c("A", "C", "G", "T"), c("A", "C", "G", "T"), paste0)))
+# Share of each called TSS's reads that start on a YR initiator (csrnatss's shape.txt,
+# TSSs with 10 or more reads), and the YR share of the flanks 500-1000 bp away in the
+# caller's frequency table, what reads starting at random would give.
+yr_reads <- function(lib) {
+  f <- file.path(p[["tss_dir"]], paste0(lib, ".shape.txt"))
+  t <- read_tab(file.path(p[["tss_dir"]], paste0(lib, ".tss.txt")))
+  if (!file.exists(f) || is.null(t)) return(NULL)
+  sh <- read.delim(f, comment.char = "#", check.names = FALSE)
+  sh <- sh[sh[[1]] %in% t[[1]] & suppressWarnings(as.numeric(sh$reads)) >= 10, ]
+  x <- suppressWarnings(as.numeric(sh$YRFrac))
+  x[is.finite(x)]
+}
+yr_background <- function(lib) {
+  freq <- read_tab(file.path(p[["tss_dir"]], paste0(lib, ".tss.txt.freq.tsv")))
+  cols <- paste(dinucs, "frequency")
+  if (is.null(freq) || !all(cols %in% names(freq))) return(NA_real_)
+  b <- colMeans(freq[abs(as.numeric(freq[[1]])) >= 500, cols], na.rm = TRUE)
+  sum(b[paste(c("CA", "CG", "TA", "TG"), "frequency")]) / sum(b)
+}
+# 2% bins centred on even percentages, so the fractions small TSSs produce (1/2, 3/4, 1)
+# fall mid-bin rather than on an edge
+yr_breaks <- seq(-1, 101, by = 2)
+yr_hist <- function(x) hist(100 * x, breaks = yr_breaks, plot = FALSE)$counts / length(x)
+
 ## Summary ---------------------------------------------------------------------------
 pdf(snakemake@output[["summary"]], width = 10, height = 7)
 thresholds <- c(csFRiP = p[["min_cs_frip"]], PctNuclear = p[["min_pct_nuclear"]],
@@ -202,6 +227,27 @@ add_panel("Summary", "summary_detection", "Detection per library",
             args.legend = list(x = "bottomright", cex = 0.8, bty = "n"),
             main = "share at >= 1 CPM")
   })
+add_panel("Summary", "summary_inr_reads", "Initiator reads per TSS",
+  "Cumulative distribution of the share of each called TSS's reads whose 5' end sits on a pyrimidine-purine (YR) initiator, one line per csRNA library, counting TSSs with 10 or more reads: the further right and the steeper the rise, the more initiator-driven the calls. The dashed line is the YR share of positions 500-1000 bp from the TSSs (the median across libraries), what reads starting at random would give.",
+  function() {
+    yr <- Filter(length, setNames(lapply(called, yr_reads), called))
+    if (!length(yr)) skip("no YRFrac in shape.txt (needs csrnatss as the caller and a genome)")
+    cols <- lib_colours(length(yr))
+    bg <- median(vapply(names(yr), yr_background, numeric(1)), na.rm = TRUE)
+    op <- par(mar = c(4, 4, 3, 1)); on.exit(par(op))
+    plot(NA, xlim = c(0, 100), ylim = c(0, 1), xaxs = "i", yaxs = "i",
+         xlab = "reads starting on a YR initiator (%)", ylab = "cumulative fraction of TSSs",
+         main = "csRNA TSSs")
+    for (i in seq_along(yr)) {
+      x <- sort(100 * yr[[i]])
+      lines(c(0, x, 100), c(0, seq_along(x) / length(x), 1), type = "s", col = cols[i], lwd = 2)
+    }
+    if (is.finite(bg)) abline(v = 100 * bg, lty = 2, lwd = 2)
+    legend("topleft", inset = 0.01, bg = "white", box.col = NA, cex = 0.8,
+      legend = c(sprintf("%s (median %.0f%%)", names(yr), 100 * vapply(yr, median, numeric(1))),
+                 if (is.finite(bg)) sprintf("background: %.0f%%", 100 * bg)),
+      col = c(cols, if (is.finite(bg)) "black"), lwd = 2, lty = c(rep(1, length(yr)), if (is.finite(bg)) 2))
+  })
 dev.off()
 
 ## Per library ---------------------------------------------------------------------------
@@ -228,7 +274,6 @@ if (have_fasta && !file.exists(paste0(fasta, ".fai"))) {
     TRUE
   }, error = function(e) FALSE)
 }
-dinucs <- as.vector(t(outer(c("A", "C", "G", "T"), c("A", "C", "G", "T"), paste0)))
 
 profile <- function(bw_sense, bw_anti, sites, flank = 1000L, bin = 10L) {
   set.seed(1)
@@ -328,7 +373,7 @@ for (id in called) {
       bg <- if (!is.null(freq)) {
         far <- abs(as.numeric(freq[[1]])) >= 500
         cols <- paste(dinucs, "frequency")
-        if (all(cols %in% names(freq))) colMeans(freq[far, cols]) else NULL
+        if (all(cols %in% names(freq))) colMeans(freq[far, cols], na.rm = TRUE) else NULL
       }
       if (!is.null(bg)) bg <- bg / sum(bg)
       yr <- c("CA", "CG", "TA", "TG")
@@ -337,6 +382,29 @@ for (id in called) {
               legend.text = c("summits", if (!is.null(bg)) "background"),
               args.legend = list(bty = "n"), ylab = "fraction",
               main = sprintf("%s: YR %.0f%% of summits", id, 100 * sum(obs[yr])))
+    })
+  add_panel(id, paste0(id, "_inr_reads"), "Initiator reads per TSS",
+    "Share of each called TSS's reads whose 5' end sits on a pyrimidine-purine (YR) initiator, for the csRNA calls and the matched input's calls (mostly small RNAs), counting TSSs with 10 or more reads; the dashed line is the YR share of positions 500-1000 bp from the TSSs, what reads starting at random would give.",
+    function() {
+      cs <- yr_reads(id)
+      if (!length(cs)) skip("no YRFrac in shape.txt (needs csrnatss as the caller and a genome)")
+      inp <- if (!is.na(ctl) && ctl != "NA") yr_reads(ctl) else NULL
+      bg <- yr_background(id)
+      h_cs <- yr_hist(cs)
+      h_in <- if (length(inp)) yr_hist(inp) else NULL
+      plot(NA, xlim = range(yr_breaks), ylim = c(0, max(c(h_cs, h_in))), xaxs = "i",
+           xlab = "reads starting on a YR initiator (%)", ylab = "fraction of TSSs", main = id)
+      rect(head(yr_breaks, -1), 0, tail(yr_breaks, -1), h_cs, col = adjustcolor("steelblue", 0.6), border = NA)
+      if (length(inp)) {
+        rect(head(yr_breaks, -1), 0, tail(yr_breaks, -1), h_in, col = adjustcolor("grey30", 0.4), border = NA)
+      }
+      if (is.finite(bg)) abline(v = 100 * bg, lty = 2, lwd = 2)
+      legend("top", bty = "n", cex = 0.9,
+        legend = c(sprintf("csRNA: %d TSSs, median %.0f%%", length(cs), 100 * median(cs)),
+                   if (length(inp)) sprintf("input %s: %d TSSs, median %.0f%%", ctl, length(inp), 100 * median(inp)),
+                   if (is.finite(bg)) sprintf("background: %.0f%%", 100 * bg)),
+        fill = c(adjustcolor("steelblue", 0.6), if (length(inp)) adjustcolor("grey30", 0.4), if (is.finite(bg)) NA),
+        border = NA, lty = c(NA, if (length(inp)) NA, if (is.finite(bg)) 2), lwd = c(NA, if (length(inp)) NA, if (is.finite(bg)) 2))
     })
   add_panel(id, paste0(id, "_nucleotides"), "Nucleotides around TSSs",
     "Base composition around the called TSSs (cluster centres, from the caller's frequency file).",
