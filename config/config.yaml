@@ -3,13 +3,14 @@
 
 sample_table: "config/samples.tsv"
 
-chrom_sizes: "/Users/gok24jef/arabidopsis/ens/chrom.sizes"
+# Chromosome names and sizes; only these chromosomes are kept (leave organelles out)
+chrom_sizes: "path/to/chrom.sizes"
 
-genome_fasta: "/Users/gok24jef/arabidopsis/ens/genome.fa"
+genome_fasta: "path/to/genome.fa"
 
 program:
   # Aligner index, built from genome_fasta if it does not exist
-  genome_index: "/Users/gok24jef/arabidopsis/ens/bwa/genome.fa"
+  genome_index: "path/to/bwa/genome.fa"
   bfqutils:
     # 3′ adapter to trim
     sequencing_adapter: "AGATCGGAAGAGCACACGTCTGAACTCCAGTCA"
@@ -116,8 +117,10 @@ qc:
   plots: true
   # Left out of the tag directories but counted for PctNuclear
   organelle_chroms: ["Pt", "Mt"]
-  mirnas: "/Users/gok24jef/csRNAseq/data/Araport11_miRNA.bed"
-  trnas: "/Users/gok24jef/csRNAseq/data/Araport11_pre-tRNA.bed"
+  # Stranded BEDs of miRNA and pre-tRNA loci (recommended: trnas enables the PretRNAPct
+  # FAIL check, and both mask those loci from the consensus), e.g. "path/to/miRNAs.bed"
+  mirnas: ""
+  trnas: ""
   # Stranded BED of snRNA loci, for snRNA5pPct
   snrnas: ""
   # FAIL checks: nuclear share, small-RNA depletion against the matched input,
