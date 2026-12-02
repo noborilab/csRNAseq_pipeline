@@ -1,11 +1,16 @@
-### Configuration for the csRNAseq pipeline
-### (every key is described in workflow/schemas/config.schema.yaml and docs/configuration.md)
+### Configuration for the csRNAseq pipeline, with every key at its default
+### (each is described in workflow/schemas/config.schema.yaml and docs/configuration.md).
+### Copy it and fill in the paths; config/config_minimal_example.yaml shows the few keys
+### a first run needs. The Snakefile reads this file first, so a key left out of your own
+### configuration takes its value from here.
 
 sample_table: "config/samples.tsv"
 
 # Chromosome names and sizes; only these chromosomes are kept (leave organelles out)
 chrom_sizes: "path/to/chrom.sizes"
 
+# Genome FASTA, used to build the aligner index when it does not exist yet, and by
+# csrnatss and the QC plots
 genome_fasta: "path/to/genome.fa"
 
 program:
@@ -16,6 +21,12 @@ program:
     sequencing_adapter: "AGATCGGAAGAGCACACGTCTGAACTCCAGTCA"
     # gzip level (0-12) for the trimmed reads
     compression_level: 6
+    # An existing binary to use instead of the vendored copy built on the first run
+    executable: ""
+  bam2td:
+    executable: ""
+  csrnatss:
+    executable: ""
   # Threads per alignment job (capped by --cores)
   alignment_threads: 4
   # bwa-aln, bwa-mem, STAR, bowtie2 or hisat2 (only bwa-aln is fully tested)
@@ -23,6 +34,10 @@ program:
   # Keep the trimmed FASTQ files and BAMs after use
   keep_trimmed_fastq: True
   keep_bam: True
+  # Reads to keep per library from those that never aligned, and from those below
+  # filtering/alignment_mapq (0 writes nothing)
+  keep_unmapped_sample: 0
+  keep_below_mapq_sample: 0
   bwa_aln:
     # Keep the intermediate .sai files
     keep_sai: True
@@ -46,7 +61,8 @@ program:
     # e.g. 12 for Arabidopsis (~135 Mb)
     genome_sa_index_nbases: 14
   homer:
-    genome: "tair10"
+    # A HOMER genome name (e.g. tair10) or a genome FASTA; csrnatss needs a FASTA
+    genome: "path/to/genome.fa"
     tagdir:
       extra_args: ""
       # Gzip the tag files (about a sixth of the size); HOMER run by hand on them
@@ -78,6 +94,7 @@ filtering:
   max_read_length: 70
   min_alignment_length: 15
   max_mismatch: 999
+  # Replicates of one sample that must call a TSS for it to enter the consensus
   tss_min_reps: 1
   # Merge calls whose summits lie within tss_merge_distance bp ("summit"), or every
   # chain of overlapping call windows ("union")
@@ -87,8 +104,14 @@ filtering:
   tss_sensitive_min_reps: 2
   # TSSs within this many bp on one strand form one TSS region
   tss_region_gap: 100
-  # Apply tss_min_cpm to TSS regions ("region") or to single TSSs ("site")
+  # Keep TSSs at tss_min_cpm or more in tss_min_samples csRNA libraries (0 keeps all),
+  # judging TSS regions ("region") or single TSSs ("site")
+  tss_min_cpm: 0
+  tss_min_samples: 1
   tss_cpm_level: region
+  # Optional csRNA/input ratio screen (0 disables)
+  tss_min_cs_in_ratio: 0
+  tss_min_ratio_samples: 1
   # Leave libraries with a QC Status of FAIL out of the consensus set
   exclude_failed_from_consensus: False
   # Drop TSSs whose reads are mostly in these lengths ([] disables; [21, 22, 23, 24,
@@ -132,6 +155,9 @@ qc:
   # WARN checks: learned enrichment threshold and replicate correlation (Spearman)
   min_log2_fold: 0
   min_repl_cor: 0.8
+  # csFRiP and nuclear-share minimums for the final QC table (null uses the ones above)
+  min_cs_frip_final: null
+  min_pct_nuclear_final: null
 
 # Annotation of the final TSSs in results/annotation, which needs program/homer/tss/gtf
 # and GenomicFeatures and txdbmaker in R; the TE examples are TAIR's

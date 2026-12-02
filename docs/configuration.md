@@ -1,7 +1,11 @@
 # Configuration
 
-Snakemake validates `config/config.yaml` against `workflow/schemas/config.schema.yaml`,
-which gives a description and a default for every key. This page covers the keys where
+`config/config.yaml` lists every key at its default, and
+`config/config_minimal_example.yaml` only the few a first run needs. Snakemake validates
+the configuration against `workflow/schemas/config.schema.yaml`, which gives a description
+and a default for every key. (The Snakefile reads `config/config.yaml` first, so any key
+your own configuration leaves out takes its value from there; a test keeps that file and
+the schema's defaults in step.) This page covers the keys where
 that description is not enough to decide what to set, and
 [why-these-defaults.md](why-these-defaults.md) explains the reasoning behind the defaults
 and the QC thresholds.

@@ -87,6 +87,33 @@ class TestConfigSchema:
         """config/config.yaml validates against config.schema.yaml."""
         validate_config(os.path.join(REPO, "config", "config.yaml"))
 
+    def test_minimal_example_config_passes(self):
+        """config/config_minimal_example.yaml validates against config.schema.yaml."""
+        validate_config(os.path.join(REPO, "config", "config_minimal_example.yaml"))
+
+    def test_example_config_lists_every_key_at_its_default(self):
+        """config/config.yaml holds every schema key, at the schema's default where there
+        is one. The Snakefile reads it first, so a value that differs would quietly become
+        the default for anyone whose own configuration leaves the key out."""
+        with open(CONFIG_SCHEMA) as fh:
+            schema = yaml.safe_load(fh)
+        with open(os.path.join(REPO, "config", "config.yaml")) as fh:
+            cfg = yaml.safe_load(fh)
+        problems = []
+
+        def walk(node, values, prefix):
+            for key, spec in (node.get("properties") or {}).items():
+                path = prefix + key
+                if not isinstance(values, dict) or key not in values:
+                    problems.append(f"{path}: missing")
+                elif spec.get("type") == "object" and "properties" in spec:
+                    walk(spec, values[key], path + "/")
+                elif "default" in spec and values[key] != spec["default"]:
+                    problems.append(f"{path}: {values[key]!r}, schema default {spec['default']!r}")
+
+        walk(schema, cfg, "")
+        assert not problems, "config/config.yaml and the schema disagree:\n" + "\n".join(problems)
+
     def test_new_filter_keys_accepted(self):
         """tss_min_cpm and tss_min_samples are accepted in config."""
         from snakemake.utils import validate

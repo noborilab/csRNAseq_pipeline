@@ -1,0 +1,32 @@
+### A minimal configuration for the csRNAseq pipeline: the keys a first run needs, with
+### every other key left at its default. config/config.yaml lists them all.
+
+# The sample table (see config/samples_example.tsv)
+sample_table: "config/samples.tsv"
+
+# Chromosome names and sizes; only these chromosomes are kept (leave organelles out)
+chrom_sizes: "path/to/chrom.sizes"
+
+# Genome FASTA, used to build the aligner index when it does not exist yet
+genome_fasta: "path/to/genome.fa"
+
+program:
+  # Aligner index, built from genome_fasta if it does not exist
+  genome_index: "path/to/bwa/genome.fa"
+  homer:
+    # A HOMER genome name (e.g. tair10) or a genome FASTA
+    genome: "path/to/genome.fa"
+    tss:
+      # Gene annotation, from which the TSS caller learns each library's enrichment
+      # threshold; "" runs without one
+      gtf: "path/to/genes.gtf"
+
+files:
+  output_dir: "results"
+  intermediate_dir: "results"
+
+qc:
+  # Organellar chromosomes, as named in the genome
+  organelle_chroms: ["Pt", "Mt"]
+  # Stranded BED of pre-tRNA loci, for the PretRNAPct check ("" skips it)
+  trnas: ""

@@ -56,7 +56,8 @@ annotation through `program / homer / tss / gtf`.
 ## Running
 
 Once the environment is set up and your config and sample table are filled in, running the
-pipeline is an ordinary Snakemake invocation. You will want at least three cores, since a
+pipeline is an ordinary Snakemake invocation. `config/config_minimal_example.yaml` holds
+the few keys a first run needs, and `config/config.yaml` every key at its default. You will want at least three cores, since a
 couple of the HOMER programs always run three threads internally.
 
 ```bash

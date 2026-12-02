@@ -8,14 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `config/config_minimal_example.yaml`, the few keys a first run needs. `config/config.yaml`
+  now lists every key at its schema default, which a new schema test checks.
 - QC plots of the share of each TSS's reads that start on a YR initiator, against the YR
   share of the flanking sequence (csrnatss only): per csRNA library, for its core and
   sensitive calls and its matched input's calls, and in the summary, every csRNA
   library's calls overlaid, core and sensitive side by side.
 
+### Changed
+- The schema defaults for `program/alignment_threads` (now 4) and `files/output_dir` and
+  `files/intermediate_dir` (now `results`) match the example config, which the Snakefile
+  reads first and so already supplied those values from the repository.
+
 ### Fixed
 - The background bars of the "Initiator at summits" QC plot were blank whenever the
   caller's frequency table held a missing value.
+- `program/homer/genome` was meant to be required but the schema had placed `required`
+  among HOMER's properties, so it was never enforced.
 
 ## [0.19.0] - 2026-12-02
 

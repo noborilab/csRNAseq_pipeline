@@ -75,7 +75,7 @@ properties:
               vendored in workflow/tools. Empty by default.
       alignment_threads:
         type: integer
-        default: 1
+        default: 4
         description: >
           Threads per alignment job, with an effective minimum of 2 because
           samtools sort runs alongside the aligner. More threads speed up each
@@ -300,8 +300,8 @@ properties:
                 description: >
                   HOMER -L, the local fold enrichment required during initial TSS
                   identification. The default matches HOMER's own.
-          required:
-            - genome
+        required:
+          - genome
     required:
       - genome_index
       - homer
@@ -505,14 +505,14 @@ properties:
     properties:
       output_dir:
         type: string
-        default: "./"
+        default: "results"
         description: >
           Root directory for results: the final TSSs and regions with their counts,
           QC tables and plots, bigWigs, tag directories, each library's calls,
           annotation, logs and benchmarks (results/README.md describes the layout).
       intermediate_dir:
         type: string
-        default: "./"
+        default: "results"
         description: >
           Root directory for intermediate files (trimmed FASTQ, SAI and BAM files,
           raw bedGraphs and the built tools), which can be placed on scratch storage;
