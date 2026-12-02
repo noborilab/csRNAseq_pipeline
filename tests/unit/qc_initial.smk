@@ -27,7 +27,7 @@ def qc_value(key, fallback):
 
 rule test_qc_initial_tss:
     input:
-        quant_cs_cs=FIXTURES + "/tss.consensus.homer.raw.txt",
+        quant_cs_cs=FIXTURES + "/tss.consensus.raw.txt",
         quant_cs_in=FIXTURES + "/quant_cs_in.txt",
         quant_in_cs=FIXTURES + "/quant_in_cs.txt",
         quant_in_in=FIXTURES + "/quant_in_in.txt",

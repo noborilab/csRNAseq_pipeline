@@ -41,7 +41,7 @@ rule all:
 
 rule make_clean_quant:
     input:
-        homer=FIXTURES + "/tss.consensus.homer.raw.txt",
+        homer=FIXTURES + "/tss.consensus.raw.txt",
     output:
         clean=TEST_OUTDIR + "/tss.final.raw.txt",
     run:

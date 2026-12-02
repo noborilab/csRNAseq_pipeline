@@ -106,7 +106,7 @@ class TagdirFilterTests(unittest.TestCase):
                                 handle.write(f"{chrom}\t0\t1\t1\n")
                     output = run / "stats.tsv"
                     env = dict(os.environ, OUT_PREFIX=str(run), BG_PREFIX=str(run),
-                               LOG_PREFIX=str(run), OUT=str(output))
+                               TRIM_PREFIX=str(run), ALN_PREFIX=str(run), OUT=str(output))
                     subprocess.run(["bash", str(ROOT / "workflow/scripts/gather_stats.sh"),
                                     "sample"], env=env, check=True)
                     with output.open() as handle:

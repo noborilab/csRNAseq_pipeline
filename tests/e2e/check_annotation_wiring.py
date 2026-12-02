@@ -26,7 +26,7 @@ def main(outdir):
     if not stats:
         fail(f"no csRNA *.stats.txt under {outdir}/tss")
     text = open(stats[0]).read()
-    logs = sorted(glob.glob(os.path.join(outdir, "qc", "*_csrna*.find_tss.log")))
+    logs = sorted(glob.glob(os.path.join(outdir, "logs", "*_csrna*.find_tss.log")))
     log = open(logs[0]).read() if logs else ""
 
     # Do not assert on "Skipping TSS assignment": that comes from the annotatePeaks calls

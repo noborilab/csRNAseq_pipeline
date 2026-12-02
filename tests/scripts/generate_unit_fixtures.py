@@ -379,12 +379,12 @@ def main():
     print("  tss/*.stats.txt")
 
     # HOMER quant matrices
-    write_homer_quant(os.path.join(UF, "tss.consensus.homer.raw.txt"), CS_TSS, CS_IDS, QUANT_CS_CS)
+    write_homer_quant(os.path.join(UF, "tss.consensus.raw.txt"), CS_TSS, CS_IDS, QUANT_CS_CS)
     write_homer_quant(os.path.join(UF, "quant_cs_in.txt"),              CS_TSS, IN_IDS, QUANT_CS_IN)
     write_homer_quant(os.path.join(UF, "quant_in_cs.txt"),              IN_TSS, CS_IDS, QUANT_IN_CS)
     write_homer_quant(os.path.join(UF, "quant_in_in.txt"),              IN_TSS, IN_IDS, QUANT_IN_IN)
     write_homer_quant(os.path.join(UF, "tss.final.in.raw.txt"),         CS_TSS, IN_IDS, QUANT_FINAL_IN)
-    print("  tss.consensus.homer.raw.txt, quant_cs_in.txt, quant_in_cs.txt, quant_in_in.txt")
+    print("  tss.consensus.raw.txt, quant_cs_in.txt, quant_in_cs.txt, quant_in_in.txt")
     print("  tss.final.in.raw.txt")
 
     print(f"Done. Unit fixtures written to {UF}")

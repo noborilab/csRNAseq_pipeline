@@ -38,7 +38,6 @@ rule test_collect_consensus_tss:
         sample_types="csrna csrna csrna input input",
         replicates="1 2 1 1 2",
         bed_dir=FIXTURES + "/per_sample_tss",
-        bg_dir=TEST_OUTDIR + "/bedgraph",
         chrom_sizes="tests/data/chrom.sizes",
         mirnas="tests/data/mirnas.bed",
         trnas="tests/data/trnas.bed",

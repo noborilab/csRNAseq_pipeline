@@ -26,7 +26,7 @@ class StatsIOTests(unittest.TestCase):
                     handle.write(f"chr1\t0\t1\t{count}\n")
             output = root / "stats.txt"
             env = dict(os.environ, OUT_PREFIX=str(root), BG_PREFIX=str(root),
-                       LOG_PREFIX=str(root), OUT=str(output), ORGANELLE_CHROMS="chrC chrM")
+                       TRIM_PREFIX=str(root), ALN_PREFIX=str(root), OUT=str(output), ORGANELLE_CHROMS="chrC chrM")
             five = tagdir / "fivePrimeBase.txt"
             header = "Base\tFraction\tTags\n"
             for content, expected in [(None, "NA"), (header + "C\t0.25\t1\n", "NA"),

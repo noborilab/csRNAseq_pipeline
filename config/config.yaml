@@ -106,9 +106,9 @@ filtering:
   mask_srnas_from_bw: True
 
 files:
-  # Results (QC, BEDs, counts, tag directories, bedGraphs, bigWigs)
+  # Results (TSSs, counts, QC, bigWigs, tag directories; see results/README.md)
   output_dir: "results"
-  # Intermediate files (trimmed FASTQ, SAI, BAM)
+  # Intermediate files (trimmed FASTQ, SAI, BAM, raw bedGraphs, built tools)
   intermediate_dir: "results"
 
 qc:

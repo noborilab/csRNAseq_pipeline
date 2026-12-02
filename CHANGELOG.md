@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Annotation of the TSS regions, `annotation/regions/tss.regions.anno.txt`: each region's
+  class, nearest feature, symbol and divergent partner, as for the TSSs, with its number
+  of TSSs (`NTSS`), their classes (`TSSClasses`), its strongest TSS and that TSS's class
+  (`TopTSS`, `TopTSSClass`) and its CPM in every library.
+
+### Changed
+- A new layout for `results/`, so that the top level holds only the final TSSs and
+  regions, their counts, the final QC tables, the normalization factors and
+  `run_info.txt`, and a `README.md` describing the folder is written there. Old and new
+  paths:
+  - `bed/{sample}.tss.bed` and `.tss.summits.txt` → `tss/`, next to the calls;
+  - `tss_merged/*` and `tss.consensus.{bed,sizes.txt}` → `consensus/`, and
+    `tss.consensus.homer.raw.txt` and `tss.consensus.in.homer.raw.txt` →
+    `consensus/tss.consensus.raw.txt` and `consensus/tss.consensus.in.raw.txt`, since
+    HOMER no longer writes them;
+  - `qc/*.benchmark.txt` → `benchmarks/`, and `qc/*.log` → `logs/`;
+  - `qc/{sample}.trimming.txt` and `.trim.*.txt` → `qc/trim/`; `.aln.txt`, `.aln.raw.txt`,
+    `.tag_counts.tsv` and the discarded-read samples → `qc/align/`; `.five_prime.txt` and
+    `.complexity.txt` → `qc/libraries/`;
+  - the initial replicate correlations, from `intermediate_dir` to `qc/`;
+  - `bedgraph/` → `intermediate_dir`, as temporary files, with raw-count bigWigs of every
+    library (`bw/{sample}.raw.{pos,neg}.bw`) in their place.
+
+  `workflow/scripts/migrate_results.sh` moves an existing results folder into the new
+  layout, after which a rerun keeps the tag directories rather than starting again from
+  the reads.
+- Clearing `intermediate_dir` no longer makes finished steps run again: the built tools
+  are inputs as `ancient()`, and the unpacked GTF for HOMER is temporary. A new vendored
+  csrnatss or tssUtils still reruns the steps that use it, through their commit in the
+  rules' params, so with csrnatss as the caller an existing project calls its TSSs again
+  once.
+
 ## [0.18.0] - 2026-12-01
 
 ### Changed

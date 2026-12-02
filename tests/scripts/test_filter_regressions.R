@@ -64,8 +64,8 @@ cons_params$min_reps <- 1L
 run_consensus()
 stopifnot(length(import(cons_output[[1]])) == 6L)
 
-cs <- read.delim(paste0(fixtures, "/tss.consensus.homer.raw.txt"), check.names = FALSE)
-inp <- read.delim(paste0(fixtures, "/tss.consensus.in.homer.raw.txt"), check.names = FALSE)
+cs <- read.delim(paste0(fixtures, "/tss.consensus.raw.txt"), check.names = FALSE)
+inp <- read.delim(paste0(fixtures, "/tss.consensus.in.raw.txt"), check.names = FALSE)
 cscols <- grep(" Tag Count", names(cs))
 incols <- grep(" Tag Count", names(inp))
 cs[, cscols] <- 10
@@ -131,7 +131,7 @@ stopifnot(nrow(read.delim(outputs$raw)) == 10L)
 # anything about them. condC is built to matter if it were allowed to: it is the only
 # library with reads at TSS_7, so it would carry that cluster through the CPM filter,
 # and its square-root count total is the largest, so it would become the TMM reference.
-cs <- read.delim(paste0(fixtures, "/tss.consensus.homer.raw.txt"), check.names = FALSE)
+cs <- read.delim(paste0(fixtures, "/tss.consensus.raw.txt"), check.names = FALSE)
 cscols <- grep(" Tag Count", names(cs))
 params <- modifyList(params, list(min_cpm = 1, min_samples = 1, min_cs_in_ratio = 0,
     cs_ids = "condA_csrna1 condA_csrna2 condB_csrna1",

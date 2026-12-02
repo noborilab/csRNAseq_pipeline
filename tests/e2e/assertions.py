@@ -155,7 +155,7 @@ def assert_alignment_accounting(outdir: str, cs_samples, in_samples) -> None:
     same numbers as the summary it was scraped from.
     """
     for s in cs_samples + in_samples:
-        counts = read_aln_summary(os.path.join(outdir, "qc", f"{s}.aln.raw.txt"))
+        counts = read_aln_summary(os.path.join(outdir, "qc", "align", f"{s}.aln.raw.txt"))
         if counts["ReadsSeen"] != counts["Unmapped"] + counts["PrimaryMapped"]:
             fail(f"{s}: ReadsSeen {counts['ReadsSeen']} != Unmapped "
                  f"{counts['Unmapped']} + PrimaryMapped {counts['PrimaryMapped']}")
@@ -172,7 +172,7 @@ def assert_alignment_accounting(outdir: str, cs_samples, in_samples) -> None:
             rows = {r["Sample"]: r for r in csv.DictReader(fh, delimiter="\t")}
         for s in ids:
             row = rows[s]
-            counts = read_aln_summary(os.path.join(outdir, "qc", f"{s}.aln.raw.txt"))
+            counts = read_aln_summary(os.path.join(outdir, "qc", "align", f"{s}.aln.raw.txt"))
             for col, key in (("AlignedReads", "PrimaryMapped"),
                              ("BelowMapqReads", "BelowMapq"),
                              ("FilteredOutReads", "FailedOtherFilters")):
@@ -243,7 +243,7 @@ def main(outdir: str, filter_pass: bool, skip_golden: bool = False,
 
     # Core outputs
     for f in [
-        "tss.consensus.bed",
+        "consensus/tss.consensus.bed",
         "tss.final.bed",
         "tss.final.raw.txt",
         "tss.final.cpm.txt",
@@ -344,7 +344,7 @@ def main(outdir: str, filter_pass: bool, skip_golden: bool = False,
     ok("tss.final.cpm.txt per-sample sums are ~1e6")
 
     # TSS filter assertion
-    n_consensus = count_lines(os.path.join(outdir, "tss.consensus.bed"))
+    n_consensus = count_lines(os.path.join(outdir, "consensus", "tss.consensus.bed"))
     n_final     = count_lines(os.path.join(outdir, "tss.final.bed"))
     if filter_pass:
         if n_final >= n_consensus:

@@ -84,7 +84,7 @@ size_filter <- function(comp, suffix, max_frac, min_reads, min_samples, label, w
     if (!length(read_cols) || !all(num_cols %in% colnames(comp))) {
         stop("tss.consensus.sizes.txt lacks the ", suffix, " columns this filter needs (",
              why, " is set). Re-run the size composition rules: delete ",
-             "tss.consensus.sizes.txt and results/tss_sizes. If the missing column is a ",
+             "consensus/tss.consensus.sizes.txt. If the missing column is a ",
              "top-n one, check that filtering.tss_top_sizes_n is no greater than ",
              "filtering.tss_top_sizes_max.")
     }

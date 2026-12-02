@@ -14,7 +14,7 @@ def regions(name):
     return {row[0]: row[1:5] for row in rows}
 
 
-assert regions("tss.consensus.homer.raw.txt") == regions("tss.consensus.in.homer.raw.txt")
+assert regions("consensus/tss.consensus.raw.txt") == regions("consensus/tss.consensus.in.raw.txt")
 manifest = (root / "run_info.txt").read_text()
 text = manifest.split("content fingerprints and installed packages\n", 1)[1]
 details, _ = json.JSONDecoder().raw_decode(text)

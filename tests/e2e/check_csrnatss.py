@@ -44,7 +44,7 @@ def main(mode, outdir):
     ok("tag directories stayed gzipped")
 
     cs_tables = sorted(glob.glob(os.path.join(outdir, "tss", "*_csrna*.tss.txt")))
-    summits = sorted(glob.glob(os.path.join(outdir, "bed", "*_csrna*.tss.summits.txt")))
+    summits = sorted(glob.glob(os.path.join(outdir, "tss", "*_csrna*.tss.summits.txt")))
     if not cs_tables or len(summits) != len(cs_tables):
         fail(f"{len(cs_tables)} csRNA tss.txt but {len(summits)} summit files")
     tiers = set()

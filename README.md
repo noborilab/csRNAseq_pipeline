@@ -34,7 +34,7 @@ to capture the transitive dependencies.
 - **By the workflow (the default).** Both are vendored in `workflow/tools` at a tagged
   release (recorded in each `VENDORED` file) and compiled on the first run against the
   libraries in the conda environment, which also supplies the compiler. There is nothing
-  to do, and the build log goes to `results/qc/build_<tool>.log`.
+  to do, and the build log goes to `results/logs/build_<tool>.log`.
 - **Manually.** Build them from their repositories as their READMEs describe, then point
   `program / bfqutils / executable` and `program / bam2td / executable` at the binaries (a
   bare `bfqutils` works when it is on your PATH). The workflow then builds nothing, which
@@ -118,10 +118,10 @@ covers each of them in full.
 |------|------|
 | `build_index` | Build the aligner index from `genome_fasta` when none is found at `genome_index`. |
 | `trim` | Adapter trimming and length truncation, with bfqutils. |
-| `align` | Alignment with bwa-aln, bwa-mem, STAR, bowtie2 or hisat2, then MAPQ and length filtering. The unfiltered alignment is counted on the way past into `qc/{sample}.aln.raw.txt`. |
+| `align` | Alignment with bwa-aln, bwa-mem, STAR, bowtie2 or hisat2, then MAPQ and length filtering. The unfiltered alignment is counted on the way past into `qc/align/{sample}.aln.raw.txt`. |
 | `make_tagdir` | Tag directory from the BAM, with bam2td. |
 | `find_tss_initial` | Per-library TSS calling with HOMER or csrnatss, using the paired input library as background. Runs on input libraries too, whose calls are used for QC and small-RNA masking. |
-| `make_raw_bedgraph` | Strand-separated raw 5′-end bedGraphs, streamed from the tag directory by `scripts/tags_to_bedgraph.sh`. |
+| `make_raw_bedgraph`, `raw_bw` | Strand-separated raw 5′-end bedGraphs, streamed from the tag directory by `scripts/tags_to_bedgraph.sh` into `intermediate_dir`, and the raw bigWigs made from them. |
 | `gather_stats` | Read counts, organellar counts, read-length summary and tag frequencies from the tag directories, plus the alignment loss from the per-library summaries. |
 | `merge_initial_tss` | Strand-aware merge of the per-library TSS BEDs, dropping chromosomes absent from `chrom_sizes`. |
 | `quantify_initial_{cs,in}_tss` | Quantification of the merged sets in every library, by `scripts/count_tags.sh`. |
@@ -139,34 +139,43 @@ covers each of them in full.
 | `qc_plots` | QC plots across libraries and per csRNA library, as PNGs (browsable through `qc/plots/index.html`) and as PDFs. |
 | `tss_regions` | Groups the final TSSs into TSS regions (`filtering / tss_region_gap`), summing each region's counts from its TSSs. |
 | `install_tssutils`, `tss_shape`, `tss_region_shape`, `annotate_tss` | With `annotation / enable` and a GTF, installs the vendored tssUtils, measures the shape of each final TSS and each TSS region in every library with `csrnatss shape`, and annotates the final TSSs with tssUtils. |
+| `results_readme` | The guide to the results folder, `results/README.md`. |
 | `run_info` | Provenance: pipeline version and commit, resolved config, reference, index and executable hashes, and installed Python, R and conda package versions. |
 
 ## Output
 
-Everything lands in `files / output_dir`, `results/` by default. The QC tables, and the
-supporting files under `qc/`, are described in [`docs/qc-metrics.md`](docs/qc-metrics.md).
+Everything lands in `files / output_dir`, `results/` by default, which also gets a
+`README.md` describing what is where for anyone handed the folder. The top level holds the
+results most analyses start from:
 
 | File | Contents |
 |------|----------|
-| `tss.final.bed` | The filtered consensus TSS set, BED6. Equal to `tss.consensus.bed` while the filters are at their defaults. |
-| `tss.final.raw.txt` | Raw tag counts per TSS per csRNA library, in `tss.final.bed` order. |
-| `tss.final.cpm.txt` | TMMwsp-normalized CPM counts, in the same order. |
+| `tss.final.bed` | The final TSS set (BED6), one initiation site per TSS. |
+| `tss.final.raw.txt`, `tss.final.cpm.txt` | Raw tag counts, and TMMwsp-normalized CPM, per TSS per csRNA library, in `tss.final.bed` order. |
 | `tss.final.in.raw.txt` | Raw counts for the same set in the input libraries, used by the final QC. |
-| `norm_factors.txt` | edgeR TMMwsp factors and per-million multipliers, based on retained TSS counts. |
-| `tss.consensus.bed` | The consensus set before filtering. |
 | `tss.regions.bed`, `tss.regions.members.txt` | TSS regions, i.e. final TSSs on one strand within `tss_region_gap` (100 bp) of each other, so that a broad promoter with several initiation sites is one region. The BED score is the number of TSSs, and the members table gives each TSS's region. |
 | `tss.regions.raw.txt`, `tss.regions.cpm.txt` | Raw counts and CPM per region, summed from its TSSs. |
-| `tss.consensus.sizes.txt` | Per library and cluster, the total reads, the reads at `tss_srna_sizes` lengths, and the share held by the 1 to `tss_top_sizes_max` commonest lengths. Holds cluster names alone while both size filters are off, since nothing then reads the tag directories. |
-| `bw/{sample}.rpm.{pos,neg}.bw` | BigWigs scaled by TMMwsp-adjusted retained-TSS library sizes, one per strand. Reverse-strand scores are negative, and `rpm` is a legacy filename label. |
-| `qc_final_{cs,in}.txt` | Per-library QC on the filtered set. |
-| `qc/qc_initial_{cs,in}.txt` | Per-library QC on the merged initial set, and the source of the `Status` that decides which libraries leave the consensus. |
+| `norm_factors.txt` | edgeR TMMwsp factors and per-million multipliers, based on retained TSS counts. |
+| `qc_final_{cs,in}.txt` | Per-library QC on the final set, with each library's `Status`. |
 | `run_info.txt` | Provenance for the run. |
-| `qc/plots/index.html` | A page to browse the QC plots: QC metrics against their thresholds, library sizes and TMM factors, read lengths, correlation and PCA, replicate scatters and detection across libraries; and per csRNA library its read lengths against its input, TSS classes, enrichment over input, initiator and nucleotide composition, signal at annotated TSSs and TSS shape. The same plots are in `summary.pdf` and `{sample}.pdf`. |
-| `annotation/tss.final.anno.txt` | With `annotation / enable`, each final TSS's class (`pcTSS`, `ncTSS`, `teTSS`), location relative to the nearest feature, the feature and its symbol, divergent partner, and CPM in every library. |
-| `annotation/bidir.ncTSS.bed`, `bidir.filt.minimal.bed`, `bidir.filt.minimal_strict.bed` | Bidirectional non-coding TSS regions, and their narrow inner-peak versions (all, and those 100 to 600 bp wide). |
-| `annotation/tss.final.thick_{max,median}[.size1].bed`, `annotation/bed_thick/{sample}.tss.thick_{q1_q9,q2_q8,q5}.bed` | Thick BEDs: the cross-library peak (from the library with the highest peak, or the median peak position) and, per library, the 10 to 90 percentile, 20 to 80 percentile and median spans of TSSs at `annotation / thick_min_cpm` or more. |
-| `annotation/regions/tss.regions.thick_{max,median}[.size1].bed`, `annotation/regions/bed_thick/{sample}.regions.thick_{q1_q9,q2_q8,q5}.bed`, `annotation/regions/tss.regions.shape.txt` | The same thick BEDs and shape table for TSS regions, marking where initiation concentrates across all of a region's TSSs. |
-| `annotation/tss.final.{shannon,simpson}.txt`, `annotation/tss.shape.txt` | Per-library Shannon entropy and Simpson diversity of each TSS, and the full shape and read-feature table from `csrnatss shape`. |
+
+and the rest is in folders:
+
+| Folder | Contents |
+|--------|----------|
+| `bw/` | `{sample}.rpm.{pos,neg}.bw` for each csRNA library, scaled by TMMwsp-adjusted retained-TSS library sizes (`rpm` is a legacy label), and `{sample}.raw.{pos,neg}.bw` for every library, its raw 5′-end counts. Reverse-strand scores are negative. |
+| `tss/` | Each library's own calls: the caller's tables (`{sample}.tss.txt`, `.alltss.txt`), its report and chosen threshold (`.stats.txt`), a BED of the calls (`.tss.bed`) and each call's summit (`.tss.summits.txt`). |
+| `consensus/` | How the calls became one set: the merged csRNA and input calls and their counts (`all_cs.*`, `all_in.*`), and the consensus before filtering (`tss.consensus.bed`, equal to `tss.final.bed` while the filters are at their defaults) with its counts in the csRNA and input libraries (`tss.consensus.raw.txt`, `tss.consensus.in.raw.txt`) and read-size table (`tss.consensus.sizes.txt`, which holds cluster names alone while both size filters are off). |
+| `qc/` | The initial QC tables (`qc_initial_{cs,in}.txt`, the source of the `Status` that decides which libraries leave the consensus), read-flow statistics, replicate correlations, the QC plots (`qc/plots/index.html`, also as `summary.pdf` and `{sample}.pdf`), and per-library detail in `trim/`, `align/` and `libraries/`. See [`docs/qc-metrics.md`](docs/qc-metrics.md). |
+| `annotation/` | With `annotation / enable`: each final TSS's class (`pcTSS`, `ncTSS`, `teTSS`), nearest feature, symbol, divergent partner and CPM in every library (`tss.final.anno.txt`); bidirectional non-coding regions and their narrow inner-peak versions (`bidir.*.bed`); thick BEDs (`tss.final.thick_{max,median}[.size1].bed`, and per library `bed_thick/{sample}.tss.thick_{q1_q9,q2_q8,q5}.bed`, the 10 to 90 percentile, 20 to 80 percentile and median spans of TSSs at `annotation / thick_min_cpm` or more); per-library Shannon entropy and Simpson diversity; the full shape table from `csrnatss shape`; and in `regions/` the same annotation for each TSS region (`tss.regions.anno.txt`, with its number of TSSs, their classes, and its strongest TSS and that TSS's class), thick BEDs and shape table. |
+| `tagdir/` | A HOMER-style tag directory per library, from which every count is made. |
+| `logs/`, `benchmarks/` | Each step's log, and its run time and memory. |
+
+`files / intermediate_dir` holds what only matters while a run is going: trimmed reads,
+BAMs, raw bedGraphs, per-library size tables and the built tools. Clearing it never makes
+a finished step run again. Results from v0.18.0 or earlier can be moved into this layout
+with `workflow/scripts/migrate_results.sh <output_dir> <intermediate_dir>`, after which a
+rerun keeps the tag directories rather than starting again from the reads.
 
 The bigWig multiplier is `1e6 / (TMMwsp factor × sum of retained TSS counts)`, so changing
 the retained catalogue can change the track scale even at loci that did not change. The
@@ -180,11 +189,11 @@ See [normalization details](docs/reproducibility.md#normalization-and-bigwig-sca
 Given the same software, references, configuration and inputs, the result tables are
 ordered deterministically (reproducing the software environment is a separate matter).
 Every table is sorted on a coordinate key on the way out of the rule that makes it, because
-`findcsRNATSS.pl` emits rows in the order its threads finish, and the bedGraphs are gzipped
-without a name or timestamp in the header, so they are byte-identical between runs.
+`findcsRNATSS.pl` emits rows in the order its threads finish, and the raw bigWigs are
+byte-identical between runs.
 
-Four things still differ between two runs, none of them a result: the `*.benchmark.txt`
-wall-clock records, the tool logs, `run_info.txt` (which is meant to be unique per run),
+Four things still differ between two runs, none of them a result: the wall-clock records
+in `benchmarks/`, the tool logs in `logs/`, `run_info.txt` (which is meant to be unique per run),
 and one line of `tss/{sample}.stats.txt`, where HOMER records the random draw it used for
 its temporary filenames. If you run into a different output directory, further files
 differ, but only where a tool records its own command line, absolute paths included.

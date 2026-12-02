@@ -36,7 +36,7 @@ optional ones, `replicate`, `read_r2`, `input_name` and `input_control`.
     learned-threshold warning applies to it. `filtering / tss_min_cs_in_ratio` leaves it out as well,
     so `tss_min_ratio_samples` counts paired libraries only, and a run with no paired
     library at all stops if that ratio filter is on.
-  - `skip_calling` maps the library and builds its tag directory, raw bedGraphs and
+  - `skip_calling` maps the library and builds its tag directory, raw bigWigs and
     read-flow statistics, but calls no TSSs and keeps it out of the consensus. It is
     still quantified on the consensus set, with counts, CPMs, a normalization factor and
     bigWigs, but it has no influence on the called libraries: it takes no vote in the CPM
@@ -45,7 +45,7 @@ optional ones, `replicate`, `read_r2`, `input_name` and `input_control`.
     and it is correlated only with other `skip_calling` libraries of its `sample_name`.
     Every output for the called libraries is therefore identical to a run without it.
     When every csRNA library is `skip_calling`, the run is signal-only and stops after
-    the tag directories, bedGraphs and `qc/stats_initial_*.txt`.
+    the tag directories, raw bigWigs and `qc/stats_initial_*.txt`.
 
   A `none` or `skip_calling` row that would also match an input row (by `input_name` or
   `sample_name`, and `replicate`) is rejected, because it would be unclear whether that
@@ -74,7 +74,7 @@ Chromosomes to drop before building the tag directories used for TSS calling,
 quantification and tracks. The names must match the alignment reference exactly, and the
 default, `["Pt", "Mt"]`, suits Arabidopsis. The retained BAM is unchanged.
 
-Reads on these chromosomes are counted separately in `qc/{sample}.tag_counts.tsv`, with
+Reads on these chromosomes are counted separately in `qc/align/{sample}.tag_counts.tsv`, with
 the same `bam2td` options as the retained tags. `TotalReads` includes them and
 `OrganelleReads` records them, so `PctNuclear` stays meaningful and
 `TotalReads - OrganelleReads` equals the retained tag count; the read-length and strand
@@ -109,8 +109,8 @@ for most of the alignment loss. Both default to 0, which writes nothing.
 
 | Key | File | What it holds |
 |---|---|---|
-| `keep_unmapped_sample` | `qc/{sample}.unmapped.sample.fastq.gz` | reads that never aligned |
-| `keep_below_mapq_sample` | `qc/{sample}.belowmapq.sample.fastq.gz` | reads that aligned but fell below `filtering / alignment_mapq` |
+| `keep_unmapped_sample` | `qc/align/{sample}.unmapped.sample.fastq.gz` | reads that never aligned |
+| `keep_below_mapq_sample` | `qc/align/{sample}.belowmapq.sample.fastq.gz` | reads that aligned but fell below `filtering / alignment_mapq` |
 
 A large share of a csRNA-seq library can be lost at alignment, and with `keep_bam`,
 `keep_trimmed_fastq` and `bwa_aln / keep_sai` all false, neither the aligned nor the
@@ -133,7 +133,7 @@ Reads in the below-MAPQ sample are written as sequenced, so reverse-strand align
 reverse-complemented back. Each sample holds the **first** N reads of its class in the
 order the aligner emitted them, which is roughly flowcell order rather than a random draw,
 so it will tell you what these reads are but is no basis for quantifying anything. A
-library with no reads in a class gets no file, and `qc/{sample}.aln.raw.txt` records the
+library with no reads in a class gets no file, and `qc/align/{sample}.aln.raw.txt` records the
 zero. (With STAR, the pipeline adds `--outReadsUnmapped Fastx` to get the unmapped
 sample.)
 
@@ -330,7 +330,7 @@ choice when libraries differ in size selection, because a 40–80 nt library can
 24 nt population that a 20–80 nt library shows plainly, and requiring agreement would let
 the contaminant through. Raise it to keep a TSS that only one library objects to.
 
-The per-TSS counts are written to `tss.consensus.sizes.txt` whether or not the filter
+The per-TSS counts are written to `consensus/tss.consensus.sizes.txt` whether or not the filter
 removes anything.
 
 ## `filtering / tss_max_top_sizes_fraction` and the top-lengths filter
@@ -465,7 +465,14 @@ annotate the final TSSs into `<output_dir>/annotation`:
   all of a region's TSSs.
 - `annotate_tss` classes each TSS with tssUtils' `annotateTSS` against the GTF's
   transcripts and 5′ UTRs, and finds the bidirectional non-coding regions and their narrow
-  inner-peak versions.
+  inner-peak versions. It annotates each TSS region the same way, as one range, in
+  `annotation/regions/tss.regions.anno.txt`, adding the number of member TSSs (`NTSS`) and
+  their classes (`TSSClasses`). A region overlapping an annotated TSS is therefore at a
+  promoter even when its strongest TSS sits a little way off, so class fractions counted
+  this way lean towards promoters, more so for wide regions. `TopTSS` and `TopTSSClass`
+  give the region's strongest TSS (by mean CPM across libraries) and its class, the other
+  way to label a region, and `TSSClasses` shows where a region joins TSSs of different
+  classes.
 
 `gff3` adds gene symbols from its `Name` attribute. With `te_id_pattern` (a regular
 expression for transposable element copy IDs, such as `^AT[1-5CM]TE[0-9]+$` for TAIR),

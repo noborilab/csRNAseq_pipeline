@@ -10,8 +10,9 @@ suppressWarnings(suppressMessages(suppressPackageStartupMessages({
 # did it: each TSS's class and nearest feature (annotateTSS), with the CPM of every
 # library; the bidirectional non-coding TSS regions and their narrow inner-peak versions;
 # and, from the shape table csrnatss shape wrote (rule tss_shape), the per-library
-# Shannon entropy and Simpson diversity. No expression filter is applied: every final TSS
-# is annotated, and the pipeline's own CPM filter has already run.
+# Shannon entropy and Simpson diversity. The TSS regions are annotated the same way, each
+# as one range, with the number and classes of their member TSSs. No expression filter is
+# applied: every final TSS is annotated, and the pipeline's own CPM filter has already run.
 
 p <- snakemake@params
 promoter_dist <- as.numeric(p[["promoter_distance"]])
@@ -92,6 +93,44 @@ Anno$Region <- regions$Region[match(Anno$TSS, regions$TSS)]
 readr::write_tsv(cbind(Anno, Quant), snakemake@output[["anno"]])
 message("Annotated ", nrow(Anno), " TSSs: ",
   paste(names(table(Anno$TSSTypeCoding)), table(Anno$TSSTypeCoding), sep = " ", collapse = ", "))
+
+## TSS regions ---------------------------------------------------------------------------
+# Each region as one range, so a region overlapping an annotated TSS is at a promoter even
+# when its strongest TSS sits a little way off; class fractions counted this way lean
+# towards promoters, more so for wide regions. TopTSS and TopTSSClass give the region's
+# strongest TSS (highest mean CPM across libraries) and its class, the other way to label
+# a region. TSSClasses lists the classes of all its member TSSs, which disagree where a
+# region joins, say, an annotated start and a nearby unannotated one.
+Regions <- sort(keep_chroms(import(snakemake@input[["regions_bed"]])))
+RQuant <- as.data.frame(readr::read_tsv(snakemake@input[["regions_cpm"]], show_col_types = FALSE))
+rownames(RQuant) <- RQuant$Region
+RQuant <- RQuant[Regions$name, -1, drop = FALSE]
+RAnno <- annotateTSS(Regions, tx_data,
+  featureSets        = feature_sets,
+  tx5utr             = tx5utr,
+  peakAnnotations    = list(),
+  geneSymbols        = tx_symbols,
+  teGenes            = te_genes,
+  featureCoding      = feature_coding,
+  promoterUpstream   = promoter_dist,
+  promoterDownstream = promoter_dist,
+  divergentDist      = divergent_dist)
+colnames(RAnno)[colnames(RAnno) == "TSS"] <- "Region"
+member_class <- split(Anno$TSSTypeCoding[match(regions$TSS, Anno$TSS)], regions$Region)
+RAnno$NTSS <- lengths(member_class)[RAnno$Region]
+RAnno$TSSClasses <- vapply(member_class[RAnno$Region],
+  function(x) paste(sort(unique(x[!is.na(x)])), collapse = ","), character(1))
+mean_cpm <- rowMeans(as.matrix(Quant))[regions$TSS]
+top <- vapply(split(regions$TSS, regions$Region),
+  function(ids) ids[which.max(mean_cpm[ids])], character(1))
+RAnno$TopTSS <- unname(top[RAnno$Region])
+RAnno$TopTSSClass <- Anno$TSSTypeCoding[match(RAnno$TopTSS, Anno$TSS)]
+readr::write_tsv(cbind(RAnno, RQuant), snakemake@output[["regions_anno"]])
+message("Annotated ", nrow(RAnno), " TSS regions: ",
+  paste(names(table(RAnno$TSSTypeCoding)), table(RAnno$TSSTypeCoding), sep = " ", collapse = ", "),
+  " (by strongest TSS: ",
+  paste(names(table(RAnno$TopTSSClass)), table(RAnno$TopTSSClass), sep = " ", collapse = ", "),
+  "); ", sum(grepl(",", RAnno$TSSClasses)), " hold TSSs of more than one class")
 
 ## Shape (from csrnatss shape) ----------------------------------------------------------
 shape <- read.delim(snakemake@input[["shape"]], comment.char = "#", colClasses = "character",

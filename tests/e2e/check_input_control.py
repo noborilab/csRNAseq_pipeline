@@ -61,7 +61,7 @@ def assert_calls_without_input(outdir, sample):
 
 def assert_not_called(outdir, sample):
     stray = [rel for rel in (f"tss/{sample}.tss.txt", f"tss/{sample}.stats.txt",
-                             f"bed/{sample}.tss.bed") if exists(outdir, rel)]
+                             f"tss/{sample}.tss.bed") if exists(outdir, rel)]
     if stray:
         fail(f"{sample} is skip_calling but has TSS outputs: {stray}")
     ok(f"{sample}: no TSS outputs")
@@ -143,15 +143,15 @@ def signal_only(outdir):
     for s in cs:
         assert_not_called(outdir, s)
         for rel in (f"tagdir/{s}/tagInfo.txt",
-                    f"bedgraph/{s}.raw.pos.bedGraph.gz",
-                    f"bedgraph/{s}.raw.neg.bedGraph.gz"):
+                    f"bw/{s}.raw.pos.bw",
+                    f"bw/{s}.raw.neg.bw"):
             if not exists(outdir, rel):
                 fail(f"missing {rel}")
     stats = by_sample(outdir, "qc/stats_initial_cs.txt")
     if set(stats) != set(cs):
         fail(f"stats_initial_cs.txt has {sorted(stats)}, expected {sorted(cs)}")
-    ok("tag directories, raw bedGraphs and read-flow statistics exist")
-    stray = [rel for rel in ("tss.consensus.bed", "tss.final.bed", "qc/qc_initial_cs.txt",
+    ok("tag directories, raw bigWigs and read-flow statistics exist")
+    stray = [rel for rel in ("consensus/tss.consensus.bed", "tss.final.bed", "qc/qc_initial_cs.txt",
                              "qc_final_cs.txt", "norm_factors.txt")
              if exists(outdir, rel)]
     if stray:

@@ -14,16 +14,16 @@ for i in "$@"; do
     fi
     printf "%s\t" "$i" >> "$OUT"
     # Sum all "Processed N reads" lines (multiple lines when input had several files)
-    awk '/^Processed/{gsub(",","",$0); s+=$2} END{print s+0}' "$LOG_PREFIX/${i}.trimming.txt" | tr -d '\n' >> "$OUT"
+    awk '/^Processed/{gsub(",","",$0); s+=$2} END{print s+0}' "$TRIM_PREFIX/${i}.trimming.txt" | tr -d '\n' >> "$OUT"
     printf "\t" >> "$OUT"
-    awk '/^Output/{gsub(",","",$0); s+=$2} END{print s+0}' "$LOG_PREFIX/${i}.trimming.txt" | tr -d '\n' >> "$OUT"
+    awk '/^Output/{gsub(",","",$0); s+=$2} END{print s+0}' "$TRIM_PREFIX/${i}.trimming.txt" | tr -d '\n' >> "$OUT"
     printf "\t" >> "$OUT"
     # Where the reads between TrimmedReads and TotalReads went, from aln_summary.awk,
     # which counted the unfiltered alignment stream: reads with a primary alignment, then
     # how many of those the MAPQ filter and the remaining filters (flags, alignment
     # length, mismatches) discard. The flagstat in ${i}.aln.txt cannot answer this because
     # it runs on the already-filtered BAM.
-    aln_raw="$LOG_PREFIX/${i}.aln.raw.txt"
+    aln_raw="$ALN_PREFIX/${i}.aln.raw.txt"
     if [[ ! -f "$aln_raw" ]]; then
         echo "ERROR: alignment summary not found for sample $i ($aln_raw)" >&2
         exit 1
@@ -35,7 +35,7 @@ for i in "$@"; do
     done
     # Preserve pre-organelle-exclusion tag counts for PctNuclear. Reading only
     # the nuclear tag directory would incorrectly make every sample 100% nuclear.
-    tag_counts="$LOG_PREFIX/${i}.tag_counts.tsv"
+    tag_counts="$ALN_PREFIX/${i}.tag_counts.tsv"
     if [[ ! -f "$tag_counts" ]]; then
         echo "ERROR: tag counts not found for sample $i ($tag_counts); rerun make_tagdir" >&2
         exit 1

@@ -37,7 +37,7 @@ QC status and the cutoffs behind it are explained in
 | `StrandBalance` | Fraction of retained non-organelle tags on the + strand, around 0.5 in csRNA libraries. Large deviations point to adapter contamination, strand bias in library preparation or pile-ups at a few highly expressed loci. Expect looser bounds in input libraries, where small-RNA biology is genuinely strand-skewed. |
 | `TSSDetected` | Fraction of merged-set TSSs with at least one tag in this library; low values flag undersequenced libraries. |
 | `FinalTSSDetected` | Final tables only. Fraction of `tss.final.bed` TSSs with at least one tag in this library. |
-| `NConsensusTSS`, `NFinalTSS`, `NFilteredTSS` | Final tables only. TSSs in `tss.consensus.bed`, TSSs kept in `tss.final.bed`, and TSSs the filters dropped. |
+| `NConsensusTSS`, `NFinalTSS`, `NFilteredTSS` | Final tables only. TSSs in `consensus/tss.consensus.bed`, TSSs kept in `tss.final.bed`, and TSSs the filters dropped. |
 | `MinReplCorrSpearman` | Lowest Spearman correlation between this sample's TSS counts and those of any other csRNA replicate with the same `sample_name`; `NA` with a single replicate. Sharp drops (below 0.9, say) flag sample swaps and replicate dropouts. csRNA only. |
 | `MinReplCorrPearson` | The same on log1p-transformed counts. |
 | `Status` | `FAIL` when a FAIL check tripped (nuclear share, small-RNA depletion, pre-tRNA reads, and csFRiP when set), `WARN` when only warnings did, and `Ok` otherwise; see [QC status](configuration.md#qc-status). A FAIL check that applies but cannot be evaluated counts as a failure. csRNA only. |
@@ -51,13 +51,13 @@ QC status and the cutoffs behind it are explained in
 |------|-------------|
 | `qc/replicate_correlation.txt` | Pairwise Spearman and Pearson correlations between csRNA replicates of one `sample_name`, for the initial TSS set (`Stage=Initial`) and the filtered set (`Stage=Final`). Empty when no `sample_name` has two or more replicates. |
 | `qc/stats_initial_cs.txt`, `qc/stats_initial_in.txt` | Raw alignment and tag counts per library: `RawReads`, `TrimmedReads`, `AlignedReads`, `BelowMapqReads`, `FilteredOutReads`, `TotalReads`, the read-length summary, `OrganelleReads`, `PosReads` and `NegReads`. |
-| `qc/{sample}.tag_counts.tsv` | Pre-exclusion `TotalReads` and excluded `OrganelleReads`, counted with the configured bam2td options; their difference is the number of tags retained downstream. |
+| `qc/align/{sample}.tag_counts.tsv` | Pre-exclusion `TotalReads` and excluded `OrganelleReads`, counted with the configured bam2td options; their difference is the number of tags retained downstream. |
 | `tss/{sample}.stats.txt` | HOMER's report from TSS calling: cluster counts, the enrichment threshold it chose (`log2 fold vs. input`), and the sizes of the true and false positive sets it chose from. When HOMER had no annotation and no RNA-seq, it reports placeholders (100.00% and 0.00%) for the promoter-distal and stable-transcript fractions as if they were measurements, so the pipeline rewrites those two to `na`. |
-| `qc/{sample}.trimming.txt` | bfqutils trimming summary. |
-| `qc/{sample}.aln.txt` | samtools flagstat on the **filtered** BAM, so it reports 100% mapped for every library and says nothing about what the filters removed; `aln.raw.txt` does. |
-| `qc/{sample}.aln.raw.txt` | Accounting of the unfiltered alignment, counted in the pipe since that alignment never reaches disk. It gives the reads seen, the unmapped, secondary and supplementary ones, and those with a primary alignment, split into below the MAPQ floor, failing the remaining filters, and passing. It ends with a MAPQ histogram and the filter settings in force. |
-| `qc/{sample}.unmapped.sample.fastq.gz`, `qc/{sample}.belowmapq.sample.fastq.gz` | Samples of discarded reads, written only when the relevant `program / keep_*_sample` key is above zero (see [configuration.md](configuration.md#program--keep_unmapped_sample-and-program--keep_below_mapq_sample)). |
-| `qc/{sample}.aligner.log` | Aligner stderr; for STAR, the rule appends `Log.final.out` to it. |
+| `qc/trim/{sample}.trimming.txt` | bfqutils trimming summary; the other files in `qc/trim/` are its read-length, GC, quality, per-position and k-mer tables. |
+| `qc/align/{sample}.aln.txt` | samtools flagstat on the **filtered** BAM, so it reports 100% mapped for every library and says nothing about what the filters removed; `aln.raw.txt` does. |
+| `qc/align/{sample}.aln.raw.txt` | Accounting of the unfiltered alignment, counted in the pipe since that alignment never reaches disk. It gives the reads seen, the unmapped, secondary and supplementary ones, and those with a primary alignment, split into below the MAPQ floor, failing the remaining filters, and passing. It ends with a MAPQ histogram and the filter settings in force. |
+| `qc/align/{sample}.unmapped.sample.fastq.gz`, `qc/align/{sample}.belowmapq.sample.fastq.gz` | Samples of discarded reads, written only when the relevant `program / keep_*_sample` key is above zero (see [configuration.md](configuration.md#program--keep_unmapped_sample-and-program--keep_below_mapq_sample)). |
+| `logs/{sample}.aligner.log` | Aligner stderr; for STAR, the rule appends `Log.final.out` to it. |
 
 ## Reading these numbers
 

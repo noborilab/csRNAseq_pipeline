@@ -124,7 +124,7 @@ and don't mix native R with incompatible conda libraries.
 
 The e2e tests run the full pipeline in these configurations:
 
-1. **Default params** (`tss_min_cpm=0`): asserts `tss.final.bed` == `tss.consensus.bed` row-count.
+1. **Default params** (`tss_min_cpm=0`): asserts `tss.final.bed` == `consensus/tss.consensus.bed` row-count.
 2. **Strict CPM filter** (`tss_min_cpm=10000, tss_min_samples=3`): asserts `tss.final.bed` has fewer rows.
 3. **Annotation enabled**: verifies that HOMER actually reads the GTF (given gzipped, so
    the pipeline must unpack it) and estimates a threshold, and checks the annotation
@@ -142,7 +142,7 @@ The e2e tests run the full pipeline in these configurations:
    ratio screen with no paired library, are checked with dry runs. Run this case alone with
    `./tests/run_tests.sh input-control`.
 6. **Gzipped tag directories**: the default case with `compress` on must give the same
-   results. Run it alone with `./tests/run_tests.sh gzip-tagdir`.
+   tables and byte-identical raw and normalized bigWigs. Run it alone with `./tests/run_tests.sh gzip-tagdir`.
 7. **csrnatss as the caller**, with and without its sensitive tier: checks that csrnatss
    made every call, that input libraries are called without
    read filters, and the tiers, annotation, regions and QC plots. Run it alone with

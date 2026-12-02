@@ -80,7 +80,7 @@ CALL_TAB = sampletab[sampletab["input_control"] != "skip_calling"]
 CALL_IDS = list(CALL_TAB["id"])
 CALL_CS_IDS = list(CALL_TAB["id"][CALL_TAB["sample_type"] == "csrna"])
 # A run in which no csRNA library is called is signal-only: tag directories, raw
-# bedGraphs and read-flow statistics, with no consensus, quantification or QC tables.
+# bigWigs and read-flow statistics, with no consensus, quantification or QC tables.
 CALLING = bool(CALL_CS_IDS)
 
 try:
@@ -117,8 +117,23 @@ INTERMEDIATE_DIR = abspath(config["files"]["intermediate_dir"])
 OUTPUT_DIR = abspath(config["files"]["output_dir"])
 SCRIPTS_DIR = workflow.basedir + "/scripts"
 
-# bfqutils and bam2td are vendored in workflow/tools and built once per run into the
-# intermediate directory by rule build_tool, against the libraries in the conda
+# Layout of output_dir. The top level holds the final TSSs and regions, their counts, the
+# final QC tables and the normalization factors; everything else has a folder. Bulky files
+# that only matter while a run is going (trimmed reads, BAMs, raw bedGraphs, the built
+# tools) live in intermediate_dir, and are either temporary or ancient() wherever they are
+# inputs, so that clearing intermediate_dir never makes finished steps run again.
+TSS_DIR = OUTPUT_DIR + "/tss"              # each library's calls, BED and summits
+CONSENSUS_DIR = OUTPUT_DIR + "/consensus"  # merged calls and the consensus before filtering
+QC_DIR = OUTPUT_DIR + "/qc"
+TRIM_QC_DIR = QC_DIR + "/trim"
+ALN_QC_DIR = QC_DIR + "/align"
+LIB_QC_DIR = QC_DIR + "/libraries"
+LOG_DIR = OUTPUT_DIR + "/logs"
+BENCH_DIR = OUTPUT_DIR + "/benchmarks"
+BG_DIR = INTERMEDIATE_DIR + "/bedgraph"
+
+# bfqutils, bam2td and csrnatss are vendored in workflow/tools and built once per run into
+# the intermediate directory by rule build_tool, against the libraries in the conda
 # environment. program/<tool>/executable points at an existing binary instead, which then
 # is used as given and nothing is built.
 TOOLS_DIR = INTERMEDIATE_DIR + "/tools"
@@ -138,8 +153,26 @@ def tool_cmd(name):
 
 
 def tool_input(name):
-    """The build a rule depends on, or nothing when the user supplies the binary."""
-    return [] if tool_executable(name) else TOOLS_DIR + "/" + name
+    """The build a rule depends on, or nothing when the user supplies the binary.
+
+    ancient(), so that a rebuild (after intermediate_dir was cleared, say) does not make
+    every step that used the tool run again. For csrnatss and tssUtils a new vendored
+    version does, through tool_version() in the rule's params; bfqutils and bam2td are
+    left out of that on purpose, since their steps would need the reads aligned again."""
+    return [] if tool_executable(name) else ancient(TOOLS_DIR + "/" + name)
+
+
+def tool_version(name):
+    """The vendored commit of a tool (or the configured binary's path), given as a param to
+    the rules that run it, so that refreshing the vendored copy reruns those rules."""
+    if tool_executable(name):
+        return tool_executable(name)
+    vendored = TOOLS_SRC / name / "VENDORED"
+    for line in vendored.read_text().splitlines():
+        key, _, value = line.partition("\t")
+        if key == "commit":
+            return value.strip()
+    return "unknown"
 
 # Optional annotation for TSS calling. Without a GTF (or a HOMER genome that carries its
 # own annotation) findcsRNATSS cannot build the annotated-TSS / exon true-positive and
@@ -410,7 +443,7 @@ if CALLING and _min_reps > _reps_per_cond.min():
 if not CALLING:
     sys.stderr.write(
         "NOTE: every csRNA library has input_control=skip_calling, so this is a "
-        "signal-only run: tag directories, raw bedGraphs and read-flow statistics only.\n"
+        "signal-only run: tag directories, raw bigWigs and read-flow statistics only.\n"
     )
 
 _unpaired_called = [
@@ -455,11 +488,11 @@ onstart:
 # Everything downstream of TSS calling, which a signal-only run does not build.
 FINAL_TARGETS = (
     [
-        OUTPUT_DIR + "/qc/qc_initial_cs.txt",
-        OUTPUT_DIR + "/qc/qc_initial_in.txt",
+        QC_DIR + "/qc_initial_cs.txt",
+        QC_DIR + "/qc_initial_in.txt",
         OUTPUT_DIR + "/qc_final_cs.txt",
         OUTPUT_DIR + "/qc_final_in.txt",
-        OUTPUT_DIR + "/qc/replicate_correlation.txt",
+        QC_DIR + "/replicate_correlation.txt",
         OUTPUT_DIR + "/tss.final.raw.txt",
         OUTPUT_DIR + "/tss.final.cpm.txt",
         OUTPUT_DIR + "/norm_factors.txt",
@@ -472,7 +505,7 @@ FINAL_TARGETS = (
         if ANNOTATE
         else []
     )
-    + ([OUTPUT_DIR + "/qc/plots/index.html"] if QC_PLOTS else [])
+    + ([QC_DIR + "/plots/index.html"] if QC_PLOTS else [])
     if CALLING
     else []
 )
@@ -485,20 +518,18 @@ rule all:
             sample=list(sampletab["id"]),
         ),
         expand(
-            OUTPUT_DIR + "/tss/{sample}.tss.txt",
+            TSS_DIR + "/{sample}.tss.txt",
             sample=CALL_IDS,
         ),
         expand(
-            OUTPUT_DIR + "/bedgraph/{sample}.raw.pos.bedGraph.gz",
+            OUTPUT_DIR + "/bw/{sample}.raw.{strand}.bw",
             sample=list(sampletab["id"]),
+            strand=["pos", "neg"],
         ),
-        expand(
-            OUTPUT_DIR + "/bedgraph/{sample}.raw.neg.bedGraph.gz",
-            sample=list(sampletab["id"]),
-        ),
-        OUTPUT_DIR + "/qc/stats_initial_cs.txt",
-        OUTPUT_DIR + "/qc/stats_initial_in.txt",
+        QC_DIR + "/stats_initial_cs.txt",
+        QC_DIR + "/stats_initial_in.txt",
         OUTPUT_DIR + "/run_info.txt",
+        OUTPUT_DIR + "/README.md",
         FINAL_TARGETS,
 
 
@@ -525,7 +556,7 @@ rule build_tool:
     output:
         TOOLS_DIR + "/{tool}",
     log:
-        OUTPUT_DIR + "/qc/build_{tool}.log",
+        LOG_DIR + "/build_{tool}.log",
     shell:
         "bash {input.script} {wildcards.tool} {output:q} > {log:q} 2>&1"
 
@@ -546,7 +577,7 @@ rule trim:
         if not config["program"]["keep_trimmed_fastq"]
         else INTERMEDIATE_DIR + "/trim/{sample}.fq.gz",
     benchmark:
-        OUTPUT_DIR + "/qc/{sample}.trim.benchmark.txt",
+        TRIM_QC_DIR + "/{sample}.trim.benchmark.txt",
     resources:
         mem_mb=1000,
     params:
@@ -563,14 +594,14 @@ rule trim:
             "merge" if sampletab.loc[wildcards.sample, "read_r2"] else "trimse"
         ),
     log:
-        trimming=OUTPUT_DIR + "/qc/{sample}.trimming.txt",
-        lengths=OUTPUT_DIR + "/qc/{sample}.trim.lengths.txt",
-        gc=OUTPUT_DIR + "/qc/{sample}.trim.gc.txt",
-        qual=OUTPUT_DIR + "/qc/{sample}.trim.qual.txt",
-        ppqual=OUTPUT_DIR + "/qc/{sample}.trim.ppqual.txt",
-        ppbase=OUTPUT_DIR + "/qc/{sample}.trim.ppbase.txt",
-        kmer=OUTPUT_DIR + "/qc/{sample}.trim.kmer.txt",
-        summary=OUTPUT_DIR + "/qc/{sample}.trim.summary.txt",
+        trimming=TRIM_QC_DIR + "/{sample}.trimming.txt",
+        lengths=TRIM_QC_DIR + "/{sample}.trim.lengths.txt",
+        gc=TRIM_QC_DIR + "/{sample}.trim.gc.txt",
+        qual=TRIM_QC_DIR + "/{sample}.trim.qual.txt",
+        ppqual=TRIM_QC_DIR + "/{sample}.trim.ppqual.txt",
+        ppbase=TRIM_QC_DIR + "/{sample}.trim.ppbase.txt",
+        kmer=TRIM_QC_DIR + "/{sample}.trim.kmer.txt",
+        summary=TRIM_QC_DIR + "/{sample}.trim.summary.txt",
     threads: MIN_TRIM_THREADS
     shell:
         """
@@ -741,9 +772,9 @@ if NEED_INDEX:
         output:
             INDEX_SENTINEL,
         log:
-            OUTPUT_DIR + "/qc/build_index.log",
+            LOG_DIR + "/build_index.log",
         benchmark:
-            OUTPUT_DIR + "/qc/build_index.benchmark.txt",
+            BENCH_DIR + "/build_index.benchmark.txt",
         threads: MIN_ALN_THREADS
         resources:
             mem_mb=16000,
@@ -770,13 +801,13 @@ rule align:
         # alnraw is the accounting of the unfiltered stream. The two FASTQ samples are
         # only written when program/keep_unmapped_sample and
         # program/keep_below_mapq_sample are above zero.
-        flagstat=OUTPUT_DIR + "/qc/{sample}.aln.txt",
-        aligner=OUTPUT_DIR + "/qc/{sample}.aligner.log",
-        alnraw=OUTPUT_DIR + "/qc/{sample}.aln.raw.txt",
-        unmapped=OUTPUT_DIR + "/qc/{sample}.unmapped.sample.fastq.gz",
-        belowmapq=OUTPUT_DIR + "/qc/{sample}.belowmapq.sample.fastq.gz",
+        flagstat=ALN_QC_DIR + "/{sample}.aln.txt",
+        aligner=LOG_DIR + "/{sample}.aligner.log",
+        alnraw=ALN_QC_DIR + "/{sample}.aln.raw.txt",
+        unmapped=ALN_QC_DIR + "/{sample}.unmapped.sample.fastq.gz",
+        belowmapq=ALN_QC_DIR + "/{sample}.belowmapq.sample.fastq.gz",
     benchmark:
-        OUTPUT_DIR + "/qc/{sample}.align.benchmark.txt",
+        BENCH_DIR + "/{sample}.align.benchmark.txt",
     threads: MIN_ALN_THREADS
     resources:
         mem_mb=8000,
@@ -802,11 +833,11 @@ rule make_tagdir:
         bam2td=tool_input("bam2td"),
     output:
         td=directory(OUTPUT_DIR + "/tagdir/{sample}"),
-        counts=OUTPUT_DIR + "/qc/{sample}.tag_counts.tsv",
+        counts=ALN_QC_DIR + "/{sample}.tag_counts.tsv",
     log:
-        OUTPUT_DIR + "/qc/{sample}.tagdir.log",
+        LOG_DIR + "/{sample}.tagdir.log",
     benchmark:
-        OUTPUT_DIR + "/qc/{sample}.tagdir.benchmark.txt",
+        BENCH_DIR + "/{sample}.tagdir.benchmark.txt",
     resources:
         # bam2td buffers about 8 bytes per alignment, so this covers some 250M; the
         # summaries make_tagdir.py writes stream the tags and read single genome bases.
@@ -837,7 +868,7 @@ rule unpack_gtf:
     input:
         TSS_GTF if TSS_GTF else [],
     output:
-        INTERMEDIATE_DIR + "/annotation.gtf",
+        temp(INTERMEDIATE_DIR + "/annotation.gtf"),
     shell:
         "gzip -dc {input:q} > {output:q}"
 
@@ -856,22 +887,23 @@ rule find_tss_initial:
     shadow:
         "minimal"
     output:
-        tss=OUTPUT_DIR + "/tss/{sample}.tss.txt",
-        bed=OUTPUT_DIR + "/bed/{sample}.tss.bed",
+        tss=TSS_DIR + "/{sample}.tss.txt",
+        bed=TSS_DIR + "/{sample}.tss.bed",
         # Declared rather than left as an untracked side effect: the QC step reads the
         # enrichment threshold HOMER chose out of this file, and the failure branch below
         # must not be able to leave a stale one behind.
-        stats=OUTPUT_DIR + "/tss/{sample}.stats.txt",
+        stats=TSS_DIR + "/{sample}.stats.txt",
     log:
-        OUTPUT_DIR + "/qc/{sample}.find_tss.log",
+        LOG_DIR + "/{sample}.find_tss.log",
     benchmark:
-        OUTPUT_DIR + "/qc/{sample}.find_tss.benchmark.txt",
+        BENCH_DIR + "/{sample}.find_tss.benchmark.txt",
     threads: 3
     resources:
         mem_mb=8000,
     params:
-        prefix=OUTPUT_DIR + "/tss/{sample}",
+        prefix=TSS_DIR + "/{sample}",
         prog=(tool_cmd("csrnatss") + " call") if TSS_CSRNATSS else TSS_PROGRAM,
+        caller_version=tool_version("csrnatss") if TSS_CSRNATSS else TSS_PROGRAM,
         # csrnatss reads gzipped tags itself; HOMER needs plain ones unpacked.
         unpack=0 if TSS_CSRNATSS else 1,
         # Input libraries are called to find small RNAs (bigWig masking, QC), so csrnatss
@@ -970,12 +1002,14 @@ rule make_raw_bedgraph:
     input:
         OUTPUT_DIR + "/tagdir/{sample}",
     output:
-        pos=OUTPUT_DIR + "/bedgraph/{sample}.raw.pos.bedGraph.gz",
-        neg=OUTPUT_DIR + "/bedgraph/{sample}.raw.neg.bedGraph.gz",
+        # Intermediates: the raw bigWigs (rule raw_bw) are what results/ keeps, and the
+        # bedGraphs come back from the tag directory in seconds should a step need them.
+        pos=temp(BG_DIR + "/{sample}.raw.pos.bedGraph.gz"),
+        neg=temp(BG_DIR + "/{sample}.raw.neg.bedGraph.gz"),
     log:
-        OUTPUT_DIR + "/qc/{sample}.bedgraph.log",
+        LOG_DIR + "/{sample}.bedgraph.log",
     benchmark:
-        OUTPUT_DIR + "/qc/{sample}.bedgraph.benchmark.txt",
+        BENCH_DIR + "/{sample}.bedgraph.benchmark.txt",
     resources:
         # Streams the tag files, so memory does not grow with the library.
         mem_mb=500,
@@ -991,6 +1025,38 @@ rule make_raw_bedgraph:
         """
 
 
+rule raw_bw:
+    message:
+        "Generating raw bigWigs for {wildcards.sample}"
+    input:
+        bg_p=BG_DIR + "/{sample}.raw.pos.bedGraph.gz",
+        bg_n=BG_DIR + "/{sample}.raw.neg.bedGraph.gz",
+    output:
+        bw_p=OUTPUT_DIR + "/bw/{sample}.raw.pos.bw",
+        bw_n=OUTPUT_DIR + "/bw/{sample}.raw.neg.bw",
+    benchmark:
+        BENCH_DIR + "/{sample}.raw_bw.benchmark.txt",
+    resources:
+        mem_mb=4000,
+    params:
+        cs=config["chrom_sizes"],
+    script:
+        "scripts/raw_bw.R"
+
+
+rule results_readme:
+    message:
+        "Writing the guide to the results"
+    input:
+        str(Path(workflow.current_basedir) / "resources" / "results_README.md"),
+    output:
+        OUTPUT_DIR + "/README.md",
+    params:
+        version=PIPELINE_VERSION,
+    shell:
+        "sed 's/@VERSION@/{params.version}/' {input:q} > {output:q}"
+
+
 rule gather_stats:
     message:
         "Gathering tag and alignment stats"
@@ -1004,42 +1070,43 @@ rule gather_stats:
             for s in sampletab["id"][sampletab["sample_type"] == "input"]
         ),
         bg_pos=list(
-            OUTPUT_DIR + "/bedgraph/" + s + ".raw.pos.bedGraph.gz"
+            BG_DIR + "/" + s + ".raw.pos.bedGraph.gz"
             for s in sampletab["id"]
         ),
         bg_neg=list(
-            OUTPUT_DIR + "/bedgraph/" + s + ".raw.neg.bedGraph.gz"
+            BG_DIR + "/" + s + ".raw.neg.bedGraph.gz"
             for s in sampletab["id"]
         ),
         trim_logs=list(
-            OUTPUT_DIR + "/qc/" + s + ".trimming.txt"
+            TRIM_QC_DIR + "/" + s + ".trimming.txt"
             for s in sampletab["id"]
         ),
         aln_raw=list(
-            OUTPUT_DIR + "/qc/" + s + ".aln.raw.txt"
+            ALN_QC_DIR + "/" + s + ".aln.raw.txt"
             for s in sampletab["id"]
         ),
         tag_counts=list(
-            OUTPUT_DIR + "/qc/" + s + ".tag_counts.tsv"
+            ALN_QC_DIR + "/" + s + ".tag_counts.tsv"
             for s in sampletab["id"]
         ),
     output:
-        cs=OUTPUT_DIR + "/qc/stats_initial_cs.txt",
-        inp=OUTPUT_DIR + "/qc/stats_initial_in.txt",
+        cs=QC_DIR + "/stats_initial_cs.txt",
+        inp=QC_DIR + "/stats_initial_in.txt",
     benchmark:
-        OUTPUT_DIR + "/qc/gather_stats.benchmark.txt",
+        BENCH_DIR + "/gather_stats.benchmark.txt",
     resources:
         mem_mb=500,
     params:
         cs_names=" ".join(list(sampletab["id"][sampletab["sample_type"] == "csrna"])),
         in_names=" ".join(list(sampletab["id"][sampletab["sample_type"] == "input"])),
         prefix=OUTPUT_DIR + "/tagdir",
-        bg_prefix=OUTPUT_DIR + "/bedgraph",
-        log_prefix=OUTPUT_DIR + "/qc",
+        bg_prefix=BG_DIR,
+        trim_prefix=TRIM_QC_DIR,
+        aln_prefix=ALN_QC_DIR,
     shell:
         """
-            OUT_PREFIX={params.prefix} BG_PREFIX={params.bg_prefix} LOG_PREFIX={params.log_prefix} OUT={output.cs} bash {workflow.basedir}/scripts/gather_stats.sh {params.cs_names}
-            OUT_PREFIX={params.prefix} BG_PREFIX={params.bg_prefix} LOG_PREFIX={params.log_prefix} OUT={output.inp} bash {workflow.basedir}/scripts/gather_stats.sh {params.in_names}
+            OUT_PREFIX={params.prefix} BG_PREFIX={params.bg_prefix} TRIM_PREFIX={params.trim_prefix} ALN_PREFIX={params.aln_prefix} OUT={output.cs} bash {workflow.basedir}/scripts/gather_stats.sh {params.cs_names}
+            OUT_PREFIX={params.prefix} BG_PREFIX={params.bg_prefix} TRIM_PREFIX={params.trim_prefix} ALN_PREFIX={params.aln_prefix} OUT={output.inp} bash {workflow.basedir}/scripts/gather_stats.sh {params.in_names}
         """
 
 
@@ -1053,24 +1120,24 @@ rule merge_initial_tss:
         # already exist it merges whatever subset survived, silently, with no error and a
         # merged TSS set missing libraries. Every other rule here builds its file lists
         # with list() for this reason.
-        list(OUTPUT_DIR + "/bed/" + s + ".tss.bed" for s in CALL_IDS),
+        list(TSS_DIR + "/" + s + ".tss.bed" for s in CALL_IDS),
     output:
-        cs=OUTPUT_DIR + "/tss_merged/all_cs.tss_merged.bed",
-        inp=OUTPUT_DIR + "/tss_merged/all_in.tss_merged.bed",
+        cs=CONSENSUS_DIR + "/all_cs.tss_merged.bed",
+        inp=CONSENSUS_DIR + "/all_in.tss_merged.bed",
     benchmark:
-        OUTPUT_DIR + "/qc/merge_initial_tss.benchmark.txt",
+        BENCH_DIR + "/merge_initial_tss.benchmark.txt",
     resources:
         # A sort and two awk passes over the per-library BEDs.
         mem_mb=500,
     params:
         in_cs=" ".join(
-            OUTPUT_DIR + "/bed/" + s + ".tss.bed" for s in CALL_CS_IDS
+            TSS_DIR + "/" + s + ".tss.bed" for s in CALL_CS_IDS
         ),
         # Empty when the run has no inputs. merge_tss.sh then prints nothing and the merged
         # input set comes out empty, which every consumer already handles, since input
         # libraries often call nothing at all.
         in_in=" ".join(
-            OUTPUT_DIR + "/bed/" + s + ".tss.bed" for s in IN_IDS
+            TSS_DIR + "/" + s + ".tss.bed" for s in IN_IDS
         ),
         valid_chroms=" ".join(VALID_CHROMS),
     shell:
@@ -1094,7 +1161,7 @@ rule quantify_initial_cs_tss:
     message:
         "Quantifying csRNA-merged TSSs"
     input:
-        tss=OUTPUT_DIR + "/tss_merged/all_cs.tss_merged.bed",
+        tss=CONSENSUS_DIR + "/all_cs.tss_merged.bed",
         cs=list(
             (OUTPUT_DIR + "/tagdir/") + s
             for s in sampletab["id"][sampletab["sample_type"] == "csrna"]
@@ -1104,12 +1171,12 @@ rule quantify_initial_cs_tss:
             for s in sampletab["id"][sampletab["sample_type"] == "input"]
         ),
     output:
-        cs=OUTPUT_DIR + "/tss_merged/all_cs.tss_merged_quant_cs.txt",
-        inp=OUTPUT_DIR + "/tss_merged/all_cs.tss_merged_quant_in.txt",
+        cs=CONSENSUS_DIR + "/all_cs.tss_merged_quant_cs.txt",
+        inp=CONSENSUS_DIR + "/all_cs.tss_merged_quant_in.txt",
     log:
-        OUTPUT_DIR + "/qc/quantify_cs_tss.log",
+        LOG_DIR + "/quantify_cs_tss.log",
     benchmark:
-        OUTPUT_DIR + "/qc/quantify_cs_tss.benchmark.txt",
+        BENCH_DIR + "/quantify_cs_tss.benchmark.txt",
     threads: 4
     resources:
         # count_tags.sh holds only the intervals, once per library counted at a time.
@@ -1133,7 +1200,7 @@ rule quantify_initial_in_tss:
     message:
         "Quantifying input-merged TSSs"
     input:
-        tss=OUTPUT_DIR + "/tss_merged/all_in.tss_merged.bed",
+        tss=CONSENSUS_DIR + "/all_in.tss_merged.bed",
         cs=list(
             (OUTPUT_DIR + "/tagdir/") + s
             for s in sampletab["id"][sampletab["sample_type"] == "csrna"]
@@ -1143,12 +1210,12 @@ rule quantify_initial_in_tss:
             for s in sampletab["id"][sampletab["sample_type"] == "input"]
         ),
     output:
-        cs=OUTPUT_DIR + "/tss_merged/all_in.tss_merged_quant_cs.txt",
-        inp=OUTPUT_DIR + "/tss_merged/all_in.tss_merged_quant_in.txt",
+        cs=CONSENSUS_DIR + "/all_in.tss_merged_quant_cs.txt",
+        inp=CONSENSUS_DIR + "/all_in.tss_merged_quant_in.txt",
     log:
-        OUTPUT_DIR + "/qc/quantify_in_tss.log",
+        LOG_DIR + "/quantify_in_tss.log",
     benchmark:
-        OUTPUT_DIR + "/qc/quantify_in_tss.benchmark.txt",
+        BENCH_DIR + "/quantify_in_tss.benchmark.txt",
     threads: 4
     resources:
         # count_tags.sh holds only the intervals, once per library counted at a time.
@@ -1172,27 +1239,27 @@ rule qc_initial_tss:
     message:
         "Computing QC metrics"
     benchmark:
-        OUTPUT_DIR + "/qc/qc_initial_tss.benchmark.txt",
+        BENCH_DIR + "/qc_initial_tss.benchmark.txt",
     input:
-        quant_cs_cs=OUTPUT_DIR + "/tss_merged/all_cs.tss_merged_quant_cs.txt",
-        quant_cs_in=OUTPUT_DIR + "/tss_merged/all_cs.tss_merged_quant_in.txt",
-        quant_in_cs=OUTPUT_DIR + "/tss_merged/all_in.tss_merged_quant_cs.txt",
-        quant_in_in=OUTPUT_DIR + "/tss_merged/all_in.tss_merged_quant_in.txt",
-        stats_cs=OUTPUT_DIR + "/qc/stats_initial_cs.txt",
-        stats_in=OUTPUT_DIR + "/qc/stats_initial_in.txt",
-        tss_cs=OUTPUT_DIR + "/tss_merged/all_cs.tss_merged.bed",
-        tss_in=OUTPUT_DIR + "/tss_merged/all_in.tss_merged.bed",
+        quant_cs_cs=CONSENSUS_DIR + "/all_cs.tss_merged_quant_cs.txt",
+        quant_cs_in=CONSENSUS_DIR + "/all_cs.tss_merged_quant_in.txt",
+        quant_in_cs=CONSENSUS_DIR + "/all_in.tss_merged_quant_cs.txt",
+        quant_in_in=CONSENSUS_DIR + "/all_in.tss_merged_quant_in.txt",
+        stats_cs=QC_DIR + "/stats_initial_cs.txt",
+        stats_in=QC_DIR + "/stats_initial_in.txt",
+        tss_cs=CONSENSUS_DIR + "/all_cs.tss_merged.bed",
+        tss_in=CONSENSUS_DIR + "/all_in.tss_merged.bed",
         # Read where Status is decided rather than in gather_stats.sh, which runs off tag
         # directories and has no dependency on TSS calling.
         tss_stats=list(
-            (OUTPUT_DIR + "/tss/") + s + ".stats.txt" for s in CALL_IDS
+            (TSS_DIR + "/") + s + ".stats.txt" for s in CALL_IDS
         ),
         # Sourced by the script, so Snakemake would not otherwise see it change.
         status_code=str(Path(workflow.current_basedir) / "scripts" / "qc_status.R"),
     output:
-        qc_cs=OUTPUT_DIR + "/qc/qc_initial_cs.txt",
-        qc_in=OUTPUT_DIR + "/qc/qc_initial_in.txt",
-        repl_cor=INTERMEDIATE_DIR + "/qc/replicate_correlation_initial.txt",
+        qc_cs=QC_DIR + "/qc_initial_cs.txt",
+        qc_in=QC_DIR + "/qc_initial_in.txt",
+        repl_cor=QC_DIR + "/replicate_correlation_initial.txt",
     resources:
         mem_mb=2000,
     params:
@@ -1204,7 +1271,7 @@ rule qc_initial_tss:
         min_s_depletion=MIN_S_DEPLETION,
         max_pretrna_pct=MAX_PRETRNA_PCT,
         min_repl_cor=MIN_REPL_COR,
-        tss_dir=OUTPUT_DIR + "/tss",
+        tss_dir=TSS_DIR,
         cs_ids=" ".join(list(sampletab["id"][sampletab["sample_type"] == "csrna"])),
         paired_in_ids=paired_in_ids(),
         input_controls=" ".join(sampletab.loc[CS_IDS, "input_control"]),
@@ -1218,14 +1285,14 @@ rule tss_summits:
     wildcard_constraints:
         sample="|".join(CALL_CS_IDS) if CALL_CS_IDS else "(?!)",
     input:
-        bed=OUTPUT_DIR + "/bed/{sample}.tss.bed",
+        bed=TSS_DIR + "/{sample}.tss.bed",
         td=OUTPUT_DIR + "/tagdir/{sample}",
         # For the Tier column csrnatss -sensitive writes; every HOMER call is core.
-        tss=OUTPUT_DIR + "/tss/{sample}.tss.txt",
+        tss=TSS_DIR + "/{sample}.tss.txt",
     output:
-        OUTPUT_DIR + "/bed/{sample}.tss.summits.txt",
+        TSS_DIR + "/{sample}.tss.summits.txt",
     benchmark:
-        OUTPUT_DIR + "/qc/{sample}.tss_summits.benchmark.txt",
+        BENCH_DIR + "/{sample}.tss_summits.benchmark.txt",
     resources:
         # One streaming pass over the tag files; awk holds the calls and their running maxima.
         mem_mb=500,
@@ -1237,18 +1304,18 @@ rule collect_consensus_tss:
     message:
         "Building consensus TSS set"
     input:
-        tss_cs=list((OUTPUT_DIR + "/bed/") + s + ".tss.bed" for s in CALL_CS_IDS),
+        tss_cs=list((TSS_DIR + "/") + s + ".tss.bed" for s in CALL_CS_IDS),
         summits=(
-            list((OUTPUT_DIR + "/bed/") + s + ".tss.summits.txt" for s in CALL_CS_IDS)
+            list((TSS_DIR + "/") + s + ".tss.summits.txt" for s in CALL_CS_IDS)
             if TSS_MERGE == "summit"
             else []
         ),
-        tss_in=OUTPUT_DIR + "/tss_merged/all_in.tss_merged.bed",
-        qc_cs=OUTPUT_DIR + "/qc/qc_initial_cs.txt",
+        tss_in=CONSENSUS_DIR + "/all_in.tss_merged.bed",
+        qc_cs=QC_DIR + "/qc_initial_cs.txt",
     output:
-        OUTPUT_DIR + "/tss.consensus.bed",
+        CONSENSUS_DIR + "/tss.consensus.bed",
     benchmark:
-        OUTPUT_DIR + "/qc/collect_consensus_tss.benchmark.txt",
+        BENCH_DIR + "/collect_consensus_tss.benchmark.txt",
     resources:
         mem_mb=2000,
     params:
@@ -1262,8 +1329,7 @@ rule collect_consensus_tss:
         sample_names=" ".join(list(CALL_TAB["sample_name"])),
         sample_types=" ".join(list(CALL_TAB["sample_type"])),
         replicates=" ".join(list(CALL_TAB["replicate"].astype(str))),
-        bed_dir=OUTPUT_DIR + "/bed",
-        bg_dir=OUTPUT_DIR + "/bedgraph",
+        bed_dir=TSS_DIR,
         chrom_sizes=config["chrom_sizes"],
         mirnas=config.get("qc", {}).get("mirnas") or "",
         trnas=config.get("qc", {}).get("trnas") or "",
@@ -1276,17 +1342,17 @@ rule quantify_final_tss:
     message:
         "Quantifying consensus TSSs"
     input:
-        tss=OUTPUT_DIR + "/tss.consensus.bed",
+        tss=CONSENSUS_DIR + "/tss.consensus.bed",
         td=list(
             (OUTPUT_DIR + "/tagdir/") + s
             for s in sampletab["id"][sampletab["sample_type"] == "csrna"]
         ),
     output:
-        OUTPUT_DIR + "/tss.consensus.homer.raw.txt",
+        CONSENSUS_DIR + "/tss.consensus.raw.txt",
     log:
-        OUTPUT_DIR + "/qc/quantify_final_tss.log",
+        LOG_DIR + "/quantify_final_tss.log",
     benchmark:
-        OUTPUT_DIR + "/qc/quantify_final_tss.benchmark.txt",
+        BENCH_DIR + "/quantify_final_tss.benchmark.txt",
     threads: 4
     resources:
         mem_mb=1000,
@@ -1305,12 +1371,12 @@ rule tss_size_composition_library:
     message:
         "Measuring read-size composition of consensus TSSs in {wildcards.sample_cs}"
     input:
-        bed=OUTPUT_DIR + "/tss.consensus.bed",
+        bed=CONSENSUS_DIR + "/tss.consensus.bed",
         td=OUTPUT_DIR + "/tagdir/{sample_cs}",
     output:
-        temp(OUTPUT_DIR + "/tss_sizes/{sample_cs}.sizes.txt"),
+        temp(INTERMEDIATE_DIR + "/tss_sizes/{sample_cs}.sizes.txt"),
     benchmark:
-        OUTPUT_DIR + "/qc/{sample_cs}.tss_size_composition.benchmark.txt",
+        BENCH_DIR + "/{sample_cs}.tss_size_composition.benchmark.txt",
     resources:
         # Streams the tag files through size_composition.awk; R loads no Bioconductor.
         mem_mb=500,
@@ -1328,15 +1394,15 @@ rule tss_size_composition:
     message:
         "Collecting read-size composition across libraries"
     input:
-        bed=OUTPUT_DIR + "/tss.consensus.bed",
+        bed=CONSENSUS_DIR + "/tss.consensus.bed",
         sizes=list(
-            (OUTPUT_DIR + "/tss_sizes/") + s + ".sizes.txt"
+            (INTERMEDIATE_DIR + "/tss_sizes/") + s + ".sizes.txt"
             for s in sampletab["id"][sampletab["sample_type"] == "csrna"]
         ),
     output:
-        OUTPUT_DIR + "/tss.consensus.sizes.txt",
+        CONSENSUS_DIR + "/tss.consensus.sizes.txt",
     benchmark:
-        OUTPUT_DIR + "/qc/tss_size_composition.benchmark.txt",
+        BENCH_DIR + "/tss_size_composition.benchmark.txt",
     resources:
         mem_mb=500,
     script:
@@ -1347,22 +1413,22 @@ rule normalize_tss_quantification:
     message:
         "Filtering and TMMwsp-normalising TSS counts"
     input:
-        quant=OUTPUT_DIR + "/tss.consensus.homer.raw.txt",
-        quant_in=(OUTPUT_DIR + "/tss.consensus.in.homer.raw.txt"
+        quant=CONSENSUS_DIR + "/tss.consensus.raw.txt",
+        quant_in=(CONSENSUS_DIR + "/tss.consensus.in.raw.txt"
                   if config["filtering"].get("tss_min_cs_in_ratio", 0) > 0 else []),
-        stats_cs=(OUTPUT_DIR + "/qc/stats_initial_cs.txt"
+        stats_cs=(QC_DIR + "/stats_initial_cs.txt"
                   if config["filtering"].get("tss_min_cs_in_ratio", 0) > 0 else []),
-        stats_in=(OUTPUT_DIR + "/qc/stats_initial_in.txt"
+        stats_in=(QC_DIR + "/stats_initial_in.txt"
                   if config["filtering"].get("tss_min_cs_in_ratio", 0) > 0 else []),
-        bed=OUTPUT_DIR + "/tss.consensus.bed",
-        sizes=OUTPUT_DIR + "/tss.consensus.sizes.txt",
+        bed=CONSENSUS_DIR + "/tss.consensus.bed",
+        sizes=CONSENSUS_DIR + "/tss.consensus.sizes.txt",
     output:
         bed=OUTPUT_DIR + "/tss.final.bed",
         raw=OUTPUT_DIR + "/tss.final.raw.txt",
         norm=OUTPUT_DIR + "/tss.final.cpm.txt",
         normfactors=OUTPUT_DIR + "/norm_factors.txt",
     benchmark:
-        OUTPUT_DIR + "/qc/normalize_tss_quantification.benchmark.txt",
+        BENCH_DIR + "/normalize_tss_quantification.benchmark.txt",
     resources:
         mem_mb=2000,
     params:
@@ -1398,19 +1464,19 @@ rule qc_plots:
         cpm=OUTPUT_DIR + "/tss.final.cpm.txt",
         regions=OUTPUT_DIR + "/tss.regions.cpm.txt",
         td=expand(OUTPUT_DIR + "/tagdir/{sample}", sample=list(sampletab["id"])),
-        tss=expand(OUTPUT_DIR + "/tss/{sample}.tss.txt", sample=CALL_CS_IDS),
+        tss=expand(TSS_DIR + "/{sample}.tss.txt", sample=CALL_CS_IDS),
         bw=expand(OUTPUT_DIR + "/bw/{sample}.rpm.{strand}.bw", sample=CS_IDS, strand=["pos", "neg"]),
         summits=(
-            expand(OUTPUT_DIR + "/bed/{sample}.tss.summits.txt", sample=CALL_CS_IDS)
+            expand(TSS_DIR + "/{sample}.tss.summits.txt", sample=CALL_CS_IDS)
             if TSS_MERGE == "summit"
             else []
         ),
     output:
-        html=OUTPUT_DIR + "/qc/plots/index.html",
-        summary=OUTPUT_DIR + "/qc/plots/summary.pdf",
-        per_library=expand(OUTPUT_DIR + "/qc/plots/{sample}.pdf", sample=CALL_CS_IDS),
+        html=QC_DIR + "/plots/index.html",
+        summary=QC_DIR + "/plots/summary.pdf",
+        per_library=expand(QC_DIR + "/plots/{sample}.pdf", sample=CALL_CS_IDS),
     benchmark:
-        OUTPUT_DIR + "/qc/qc_plots.benchmark.txt",
+        BENCH_DIR + "/qc_plots.benchmark.txt",
     resources:
         mem_mb=4000,
     params:
@@ -1428,8 +1494,8 @@ rule qc_plots:
         fasta=SHAPE_GENOME,
         gtf=TSS_GTF,
         tagdir_dir=OUTPUT_DIR + "/tagdir",
-        tss_dir=OUTPUT_DIR + "/tss",
-        bed_dir=OUTPUT_DIR + "/bed",
+        tss_dir=TSS_DIR,
+        bed_dir=TSS_DIR,
         bw_dir=OUTPUT_DIR + "/bw",
     script:
         "scripts/qc_plots.R"
@@ -1448,7 +1514,7 @@ rule tss_regions:
         raw=OUTPUT_DIR + "/tss.regions.raw.txt",
         cpm=OUTPUT_DIR + "/tss.regions.cpm.txt",
     benchmark:
-        OUTPUT_DIR + "/qc/tss_regions.benchmark.txt",
+        BENCH_DIR + "/tss_regions.benchmark.txt",
     resources:
         mem_mb=1000,
     params:
@@ -1467,7 +1533,7 @@ rule install_tssutils:
     output:
         directory(TOOLS_DIR + "/R/tssUtils"),
     log:
-        OUTPUT_DIR + "/qc/install_tssUtils.log",
+        LOG_DIR + "/install_tssUtils.log",
     params:
         src=str(TOOLS_SRC / "tssUtils"),
         lib=TOOLS_DIR + "/R",
@@ -1499,14 +1565,15 @@ rule tss_shape:
         ),
         per_library=directory(ANNO_DIR + "/bed_thick"),
     log:
-        OUTPUT_DIR + "/qc/tss_shape.log",
+        LOG_DIR + "/tss_shape.log",
     benchmark:
-        OUTPUT_DIR + "/qc/tss_shape.benchmark.txt",
+        BENCH_DIR + "/tss_shape.benchmark.txt",
     threads: 4
     resources:
         mem_mb=2000,
     params:
         csrnatss=tool_cmd("csrnatss"),
+        csrnatss_version=tool_version("csrnatss"),
         min_cpm=ANNO.get("thick_min_cpm", 1),
         genome=f"-genome {SHAPE_GENOME}" if SHAPE_GENOME else "",
         tmp=ANNO_DIR + "/shape_tmp",
@@ -1553,14 +1620,15 @@ rule tss_region_shape:
         ),
         per_library=directory(ANNO_DIR + "/regions/bed_thick"),
     log:
-        OUTPUT_DIR + "/qc/tss_region_shape.log",
+        LOG_DIR + "/tss_region_shape.log",
     benchmark:
-        OUTPUT_DIR + "/qc/tss_region_shape.benchmark.txt",
+        BENCH_DIR + "/tss_region_shape.benchmark.txt",
     threads: 4
     resources:
         mem_mb=2000,
     params:
         csrnatss=tool_cmd("csrnatss"),
+        csrnatss_version=tool_version("csrnatss"),
         min_cpm=ANNO.get("thick_min_cpm", 1),
         genome=f"-genome {SHAPE_GENOME}" if SHAPE_GENOME else "",
         tmp=ANNO_DIR + "/regions/shape_tmp",
@@ -1597,16 +1665,19 @@ rule annotate_tss:
         gtf=TSS_GTF if TSS_GTF else [],
         shape=ANNO_DIR + "/tss.shape.txt",
         regions=OUTPUT_DIR + "/tss.regions.members.txt",
-        tssutils=TOOLS_DIR + "/R/tssUtils",
+        regions_bed=OUTPUT_DIR + "/tss.regions.bed",
+        regions_cpm=OUTPUT_DIR + "/tss.regions.cpm.txt",
+        tssutils=ancient(TOOLS_DIR + "/R/tssUtils"),
     output:
         anno=ANNO_DIR + "/tss.final.anno.txt",
+        regions_anno=ANNO_DIR + "/regions/tss.regions.anno.txt",
         shannon=ANNO_DIR + "/tss.final.shannon.txt",
         simpson=ANNO_DIR + "/tss.final.simpson.txt",
         bidir=ANNO_DIR + "/bidir.ncTSS.bed",
         bidir_minimal=ANNO_DIR + "/bidir.filt.minimal.bed",
         bidir_strict=ANNO_DIR + "/bidir.filt.minimal_strict.bed",
     benchmark:
-        OUTPUT_DIR + "/qc/annotate_tss.benchmark.txt",
+        BENCH_DIR + "/annotate_tss.benchmark.txt",
     resources:
         mem_mb=4000,
     params:
@@ -1617,6 +1688,7 @@ rule annotate_tss:
         divergent_distance=ANNO.get("divergent_distance", 500),
         bidir_strict_width=ANNO.get("bidir_strict_width", [100, 600]),
         chrom_sizes=config["chrom_sizes"],
+        tssutils_version=tool_version("tssUtils"),
     script:
         "scripts/annotate_tss.R"
 
@@ -1627,14 +1699,14 @@ rule generate_normalized_bw:
     input:
         normfactors=OUTPUT_DIR + "/norm_factors.txt",
         bed=OUTPUT_DIR + "/tss.final.bed",
-        srna=OUTPUT_DIR + "/tss_merged/all_in.tss_merged.bed",
-        bg_p=OUTPUT_DIR + "/bedgraph/{sample_cs}.raw.pos.bedGraph.gz",
-        bg_n=OUTPUT_DIR + "/bedgraph/{sample_cs}.raw.neg.bedGraph.gz",
+        srna=CONSENSUS_DIR + "/all_in.tss_merged.bed",
+        bg_p=BG_DIR + "/{sample_cs}.raw.pos.bedGraph.gz",
+        bg_n=BG_DIR + "/{sample_cs}.raw.neg.bedGraph.gz",
     output:
         bw_p=OUTPUT_DIR + "/bw/{sample_cs}.rpm.pos.bw",
         bw_n=OUTPUT_DIR + "/bw/{sample_cs}.rpm.neg.bw",
     benchmark:
-        OUTPUT_DIR + "/qc/{sample_cs}.generate_bw.benchmark.txt",
+        BENCH_DIR + "/{sample_cs}.generate_bw.benchmark.txt",
     resources:
         mem_mb=4000,
     params:
@@ -1648,17 +1720,17 @@ rule quantify_consensus_in_tss:
     message:
         "Quantifying consensus TSSs in input libraries"
     input:
-        tss=OUTPUT_DIR + "/tss.consensus.bed",
+        tss=CONSENSUS_DIR + "/tss.consensus.bed",
         td=list(
             (OUTPUT_DIR + "/tagdir/") + s
             for s in sampletab["id"][sampletab["sample_type"] == "input"]
         ),
     output:
-        OUTPUT_DIR + "/tss.consensus.in.homer.raw.txt",
+        CONSENSUS_DIR + "/tss.consensus.in.raw.txt",
     log:
-        OUTPUT_DIR + "/qc/quantify_consensus_in_tss.log",
+        LOG_DIR + "/quantify_consensus_in_tss.log",
     benchmark:
-        OUTPUT_DIR + "/qc/quantify_consensus_in_tss.benchmark.txt",
+        BENCH_DIR + "/quantify_consensus_in_tss.benchmark.txt",
     threads: 4
     resources:
         mem_mb=1000,
@@ -1684,9 +1756,9 @@ rule quantify_final_in_tss:
     output:
         OUTPUT_DIR + "/tss.final.in.raw.txt",
     log:
-        OUTPUT_DIR + "/qc/quantify_final_in_tss.log",
+        LOG_DIR + "/quantify_final_in_tss.log",
     benchmark:
-        OUTPUT_DIR + "/qc/quantify_final_in_tss.benchmark.txt",
+        BENCH_DIR + "/quantify_final_in_tss.benchmark.txt",
     threads: 4
     resources:
         mem_mb=1000,
@@ -1710,8 +1782,8 @@ rule run_info:
             FINAL_TARGETS
             if CALLING
             else [
-                OUTPUT_DIR + "/qc/stats_initial_cs.txt",
-                OUTPUT_DIR + "/qc/stats_initial_in.txt",
+                QC_DIR + "/stats_initial_cs.txt",
+                QC_DIR + "/stats_initial_in.txt",
             ]
         ),
         provenance=workflow.basedir + "/scripts/provenance.py",
@@ -1748,12 +1820,12 @@ rule qc_five_prime:
     message:
         "Measuring 5'-end precision for {wildcards.sample_cs}"
     input:
-        bg_p=OUTPUT_DIR + "/bedgraph/{sample_cs}.raw.pos.bedGraph.gz",
-        bg_n=OUTPUT_DIR + "/bedgraph/{sample_cs}.raw.neg.bedGraph.gz",
+        bg_p=BG_DIR + "/{sample_cs}.raw.pos.bedGraph.gz",
+        bg_n=BG_DIR + "/{sample_cs}.raw.neg.bedGraph.gz",
     output:
-        OUTPUT_DIR + "/qc/{sample_cs}.five_prime.txt",
+        LIB_QC_DIR + "/{sample_cs}.five_prime.txt",
     benchmark:
-        OUTPUT_DIR + "/qc/{sample_cs}.qc_five_prime.benchmark.txt",
+        BENCH_DIR + "/{sample_cs}.qc_five_prime.benchmark.txt",
     resources:
         # Base R over the two bedGraphs: a few hundred MB on the test panel.
         mem_mb=1000,
@@ -1771,9 +1843,9 @@ rule qc_complexity:
         tagdir=OUTPUT_DIR + "/tagdir/{sample_cs}",
         tss=OUTPUT_DIR + "/tss.final.bed",
     output:
-        OUTPUT_DIR + "/qc/{sample_cs}.complexity.txt",
+        LIB_QC_DIR + "/{sample_cs}.complexity.txt",
     benchmark:
-        OUTPUT_DIR + "/qc/{sample_cs}.qc_complexity.benchmark.txt",
+        BENCH_DIR + "/{sample_cs}.qc_complexity.benchmark.txt",
     resources:
         # Streams the tag files through complexity.awk, so neither the fragment table nor
         # Bioconductor is held in memory.
@@ -1788,34 +1860,34 @@ rule qc_final_tss:
     message:
         "Computing QC metrics on filtered TSS set"
     benchmark:
-        OUTPUT_DIR + "/qc/qc_final_tss.benchmark.txt",
+        BENCH_DIR + "/qc_final_tss.benchmark.txt",
     input:
         quant_cs=OUTPUT_DIR + "/tss.final.raw.txt",
         quant_in=OUTPUT_DIR + "/tss.final.in.raw.txt",
-        quant_in_cs=OUTPUT_DIR + "/tss_merged/all_in.tss_merged_quant_cs.txt",
-        quant_in_in=OUTPUT_DIR + "/tss_merged/all_in.tss_merged_quant_in.txt",
+        quant_in_cs=CONSENSUS_DIR + "/all_in.tss_merged_quant_cs.txt",
+        quant_in_in=CONSENSUS_DIR + "/all_in.tss_merged_quant_in.txt",
         tss_final=OUTPUT_DIR + "/tss.final.bed",
-        tss_consensus=OUTPUT_DIR + "/tss.consensus.bed",
-        tss_in=OUTPUT_DIR + "/tss_merged/all_in.tss_merged.bed",
-        stats_cs=OUTPUT_DIR + "/qc/stats_initial_cs.txt",
-        stats_in=OUTPUT_DIR + "/qc/stats_initial_in.txt",
+        tss_consensus=CONSENSUS_DIR + "/tss.consensus.bed",
+        tss_in=CONSENSUS_DIR + "/all_in.tss_merged.bed",
+        stats_cs=QC_DIR + "/stats_initial_cs.txt",
+        stats_in=QC_DIR + "/stats_initial_in.txt",
         tss_stats=list(
-            (OUTPUT_DIR + "/tss/") + s + ".stats.txt" for s in CALL_IDS
+            (TSS_DIR + "/") + s + ".stats.txt" for s in CALL_IDS
         ),
-        repl_cor_initial=INTERMEDIATE_DIR + "/qc/replicate_correlation_initial.txt",
+        repl_cor_initial=QC_DIR + "/replicate_correlation_initial.txt",
         five_prime=list(
-            (OUTPUT_DIR + "/qc/") + s + ".five_prime.txt"
+            LIB_QC_DIR + "/" + s + ".five_prime.txt"
             for s in sampletab["id"][sampletab["sample_type"] == "csrna"]
         ),
         complexity=list(
-            (OUTPUT_DIR + "/qc/") + s + ".complexity.txt"
+            LIB_QC_DIR + "/" + s + ".complexity.txt"
             for s in sampletab["id"][sampletab["sample_type"] == "csrna"]
         ),
         status_code=str(Path(workflow.current_basedir) / "scripts" / "qc_status.R"),
     output:
         qc_cs=OUTPUT_DIR + "/qc_final_cs.txt",
         qc_in=OUTPUT_DIR + "/qc_final_in.txt",
-        repl_cor=OUTPUT_DIR + "/qc/replicate_correlation.txt",
+        repl_cor=QC_DIR + "/replicate_correlation.txt",
     resources:
         mem_mb=2000,
     params:
@@ -1834,6 +1906,6 @@ rule qc_final_tss:
         min_s_depletion=MIN_S_DEPLETION,
         max_pretrna_pct=MAX_PRETRNA_PCT,
         min_repl_cor=MIN_REPL_COR,
-        tss_dir=OUTPUT_DIR + "/tss",
+        tss_dir=TSS_DIR,
     script:
         "scripts/qc_final_tss.R"

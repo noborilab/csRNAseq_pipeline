@@ -4,8 +4,8 @@ Check the annotation of the final TSSs (rules tss_shape and annotate_tss).
 
     python tests/e2e/check_annotation.py <e2e output dir>
 
-Every final TSS must be annotated and appear in the cross-library thick BEDs and the
-entropy tables; every csRNA library must have its per-library thick BEDs; the
+Every final TSS and every TSS region must be annotated, and every TSS appear in the
+cross-library thick BEDs and the entropy tables; every csRNA library must have its per-library thick BEDs; the
 bidirectional BEDs must exist (they may be empty on a small genome).
 """
 
@@ -76,6 +76,21 @@ def main(outdir):
             if not os.path.exists(path):
                 fail(f"missing {path}")
     ok(f"region thick BEDs written for {len(regions)} regions")
+
+    with open(os.path.join(anno_dir, "regions", "tss.regions.anno.txt")) as fh:
+        ranno = list(csv.DictReader(fh, delimiter="\t"))
+    if sorted(r["Region"] for r in ranno) != sorted(regions):
+        fail(f"tss.regions.anno.txt has {len(ranno)} regions, tss.regions.bed {len(regions)}")
+    members = rows(os.path.join(outdir, "tss.regions.members.txt"), header=True)
+    if sum(int(r["NTSS"]) for r in ranno) != len(members):
+        fail("NTSS in tss.regions.anno.txt does not add up to the region members")
+    if not {r["TSSTypeCoding"] for r in ranno} <= {"pcTSS", "ncTSS", "teTSS"}:
+        fail("unexpected region classes")
+    if any(not r["TSSClasses"] for r in ranno):
+        fail("a region has no member TSS classes")
+    if any(r["TopTSSClass"] not in r["TSSClasses"].split(",") for r in ranno):
+        fail("a region's TopTSSClass is not among its member TSS classes")
+    ok(f"all {len(regions)} TSS regions annotated")
 
     for f in ("bidir.ncTSS.bed", "bidir.filt.minimal.bed", "bidir.filt.minimal_strict.bed"):
         if not os.path.exists(os.path.join(anno_dir, f)):

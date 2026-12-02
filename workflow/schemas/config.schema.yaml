@@ -507,14 +507,16 @@ properties:
         type: string
         default: "./"
         description: >
-          Root directory for results: QC tables, BED files, count matrices,
-          bigWigs and HOMER tag directories.
+          Root directory for results: the final TSSs and regions with their counts,
+          QC tables and plots, bigWigs, tag directories, each library's calls,
+          annotation, logs and benchmarks (results/README.md describes the layout).
       intermediate_dir:
         type: string
         default: "./"
         description: >
-          Root directory for intermediate files (trimmed FASTQ, SAI and BAM
-          files), which can be placed on scratch storage.
+          Root directory for intermediate files (trimmed FASTQ, SAI and BAM files,
+          raw bedGraphs and the built tools), which can be placed on scratch storage;
+          clearing it never makes a finished step run again.
   qc:
     type: object
     properties:

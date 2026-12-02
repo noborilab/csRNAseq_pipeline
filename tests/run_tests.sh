@@ -516,15 +516,15 @@ run_gzip_tagdir_e2e() {
                 || ! compgen -G "$packed/tagdir/*/*.tags.tsv.gz" > /dev/null; then
             echo "  FAIL: tag directories were not stored gzipped" >&2; rc=1
         fi
-        for f in tss.consensus.bed tss.final.bed tss.final.raw.txt tss.final.cpm.txt \
-                 tss.consensus.homer.raw.txt tss.final.in.raw.txt norm_factors.txt \
+        for f in consensus/tss.consensus.bed tss.final.bed tss.final.raw.txt tss.final.cpm.txt \
+                 consensus/tss.consensus.raw.txt tss.final.in.raw.txt norm_factors.txt \
                  qc_final_cs.txt qc_final_in.txt; do
             if ! cmp -s <(sed "s#$plain#X#g" "$plain/$f") <(sed "s#$packed#X#g" "$packed/$f"); then
                 echo "  FAIL: $f differs between plain and gzipped tag directories" >&2; rc=1
             fi
         done
-        for f in "$plain"/bedgraph/*.gz; do
-            if ! cmp -s "$f" "$packed/bedgraph/$(basename "$f")"; then
+        for f in "$plain"/bw/*.bw; do
+            if ! cmp -s "$f" "$packed/bw/$(basename "$f")"; then
                 echo "  FAIL: $(basename "$f") differs between plain and gzipped tag directories" >&2; rc=1
             fi
         done
