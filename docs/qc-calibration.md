@@ -70,8 +70,8 @@ learned threshold, it flags:
 
 ## TSS-calling thresholds
 
-The shoot libraries also set the defaults of csrnatss, the TSS caller the pipeline can
-use instead of HOMER, and of the consensus:
+The shoot libraries also set the defaults of csrnatss, the pipeline's TSS caller, and of
+the consensus:
 
 - csrnatss drops clusters whose median read length is 24 nt or less, the size of the
   small RNAs that made up the failed libraries and most input-library calls, and spikes:

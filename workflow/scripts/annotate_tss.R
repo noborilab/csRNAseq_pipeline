@@ -1,6 +1,9 @@
 suppressWarnings(suppressMessages(suppressPackageStartupMessages({
-  # The vendored tssUtils, installed by rule install_tssutils
-  .libPaths(c(dirname(snakemake@input[["tssutils"]]), .libPaths()))
+  # The vendored tssUtils, installed by rule install_tssutils, unless
+  # program/tssutils/use_installed takes it from the R library
+  if (length(snakemake@input[["tssutils"]])) {
+    .libPaths(c(dirname(snakemake@input[["tssutils"]]), .libPaths()))
+  }
   library(tssUtils)
   library(GenomicRanges)
   library(rtracklayer)

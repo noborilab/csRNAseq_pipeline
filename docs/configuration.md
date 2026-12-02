@@ -31,7 +31,7 @@ optional ones, `replicate`, `read_r2`, `input_name` and `input_control`.
   stops the run. The other two values are meant for libraries that never had an input,
   such as deposited data from other capped small RNA protocols, and have to be set on
   purpose.
-  - `none` calls TSSs without an input. HOMER still finds and thresholds clusters but
+  - `none` calls TSSs without an input. The caller still finds and thresholds clusters but
     applies no input-enrichment filter, so the calls keep small-RNA clusters that a
     matched input would have removed. The library contributes to the consensus like any
     other, and a warning lists such libraries at startup. Its input-derived QC columns
@@ -146,75 +146,29 @@ sample.)
 Off by default. When on, `make_tagdir` gzips each `<chr>.tags.tsv` once it has written the
 read-length and 5' base summaries, which shrinks the tag directories to about a sixth of
 their size. Every step that reads tags (quantification, bedGraphs, size composition,
-complexity) reads the gzipped files directly. HOMER's TSS calling cannot, so
-`find_tss_initial` unpacks the two tag directories it needs into its temporary shadow
-directory for the length of the job, at the cost of a few seconds and that much temporary
-disk per job. Results are identical either way. Leave it off if you run HOMER commands by
+complexity) reads the gzipped files directly, and so does csrnatss. The HOMER callers
+cannot, so with them `find_tss_initial` unpacks the two tag directories it needs into its
+temporary shadow directory for the length of the job, at the cost of a few seconds and
+that much temporary disk per job. Results are identical either way. Leave it off if you run HOMER commands by
 hand on `results/tagdir`, since those files would first need unpacking
 (`gunzip -k results/tagdir/<library>/*.tags.tsv.gz`).
 
-## `program / homer / genome`
+## `program / homer / tss / program` and `sensitive`
 
-A HOMER genome name such as `hg38`, `mm10` or `tair10`, matching a genome configured in
-your HOMER installation, or else a path to a FASTA of your own genome.
+The TSS caller's settings sit under `program / homer`, whichever caller runs, since HOMER
+was the original one.
 
-## `program / homer / tss / gtf`
-
-Gene annotation passed to HOMER as `-gtf`. It is empty by default, and you only need to
-set it when `program / homer / genome` points at a plain genome FASTA, since an installed
-HOMER genome carries its own annotation.
-
-Without an annotation from either source, HOMER has no annotated-TSS and exon sets to use
-as true and false positives, so it cannot choose an enrichment threshold from the data and
-quietly falls back to `default_log2_fold`. The log then reports empty TP and FP sets, and
-`tss/<sample>.stats.txt` reports the promoter-distal and stable-transcript fractions as
-placeholders, which the pipeline rewrites to `na`. With a GTF, the same library reports
-non-empty sets and a threshold learned from its own data. When checking whether the GTF
-took effect, look at those TP and FP counts and ignore the `Skipping TSS assignment (can't
-find file for genome ...)` line, which comes from the `annotatePeaks` calls inside HOMER
-wanting a full HOMER genome directory and appears either way.
-
-Supplying an annotation **changes your TSS calls**, so compare a run that has one against
-your existing consensus rather than switching over mid-project.
-
-```yaml
-program:
-  homer:
-    tss:
-      gtf: "/path/to/annotation.gtf"
-```
-
-## `program / homer / tss / program`, `pseudo_count`, `default_log2_fold`, `local_fold`
-
-`findcsRNATSS.pl` describes itself as a legacy placeholder and points at
-`findcsRNATSR.pl`. The two are the same program and their output tables are identical row
-for row, so switching changes only file names and labels, which the pipeline normalizes.
-The default stays on the legacy name because `findcsRNATSR.pl` ships with an unpatched
-`use lib` pointing at its author's own install, so it finds `HomerConfig` only when
-HOMER's `bin` is on `PERL5LIB`; check that inside your container before setting
-`program: "findcsRNATSR.pl"`.
-
-Three HOMER thresholds are configurable, each defaulting to HOMER's own value:
-
-- `pseudo_count` (1.0) is added to both sides of the enrichment ratio to stabilize it at
-  low coverage. Raising it damps ratios driven by small counts, but no value requires
-  nonzero input coverage or guarantees that a cluster passes the other calling criteria.
-- `default_log2_fold` (1) is the threshold HOMER uses whenever it has no annotation.
-- `local_fold` (2) is the local enrichment required during initial TSS identification.
-
-### `program: csrnatss` and `sensitive`
-
-`csrnatss` runs the copy of [csrnatss](https://github.com/noborilab/csrnatss) vendored in
-`workflow/tools`, built on the first run (or set `program / csrnatss / executable` to use
-an existing binary). It is a C port of `findcsRNATSS.pl` that reproduces HOMER's calls
-exactly in its compatibility mode. The pipeline runs its default mode instead, which fixes
-HOMER's bugs and differs from it in three ways that change the calls: clusters may be
-50 bp apart rather than 200, which separates the initiation sites of broad promoters;
-clusters whose median read length is 24 nt or less (small RNAs) are dropped; and so are
-spikes, piles of 10 or more reads at one position without a pyrimidine-purine initiator.
-It takes a FASTA genome (`program / homer / genome` when that is a file, and
-`genome_fasta` otherwise), reads gzipped tag directories without unpacking them, and uses
-the same size, threshold and GTF settings as HOMER. `extra_args` reaches it too, so
+`csrnatss`, the default, runs the copy of [csrnatss](https://github.com/noborilab/csrnatss)
+vendored in `workflow/tools`, built on the first run (or set `program / csrnatss /
+executable` to use an existing binary). It is a C port of HOMER's `findcsRNATSS.pl` that
+reproduces HOMER's calls exactly in its compatibility mode. The pipeline runs its default
+mode instead, which fixes HOMER's bugs and differs from it in three ways that change the
+calls: clusters may be 50 bp apart rather than 200, which separates the initiation sites
+of broad promoters; clusters whose median read length is 24 nt or less (small RNAs) are
+dropped; and so are spikes, piles of 10 or more reads at one position without a
+pyrimidine-purine initiator. It takes a FASTA genome (`genome_fasta`, or `program / homer
+/ genome` when that is a FASTA), reads gzipped tag directories without unpacking them,
+and uses the size, threshold and GTF settings below. `extra_args` reaches it too, so
 `-minDist`, `-coreMinMedianLength` and the other options described in its NOTES.md can be
 changed there. (Note that input libraries are always called without these read filters,
 since their calls are there to find the small RNAs the filters would remove.)
@@ -227,6 +181,69 @@ per library, two thirds of which reproduced in the other replicate. Because thes
 reproduce less often than core calls, with `filtering / tss_merge: summit` a consensus TSS
 supported only by sensitive calls needs `filtering / tss_sensitive_min_reps` (2)
 libraries of one sample.
+
+### The HOMER callers
+
+`findcsRNATSS.pl` and `findcsRNATSR.pl` run HOMER itself, which then has to be installed,
+with `program / homer / genome` set and at least three cores (`findcsRNATSS.pl` always
+runs three threads). The two are the same program: `findcsRNATSS.pl` describes itself as
+a legacy placeholder and points at `findcsRNATSR.pl`, and their output tables are
+identical row for row, so switching changes only file names and labels, which the pipeline
+normalizes. `findcsRNATSR.pl` ships with an unpatched `use lib` pointing at its author's
+own install, though, so it finds `HomerConfig` only when HOMER's `bin` is on `PERL5LIB`;
+check that inside your container before choosing it.
+
+```yaml
+program:
+  homer:
+    genome: "tair10"            # or a genome FASTA
+    tss:
+      program: "findcsRNATSS.pl"
+```
+
+## `program / homer / genome`
+
+For the HOMER callers only: a HOMER genome name such as `hg38`, `mm10` or `tair10`,
+matching a genome configured in your HOMER installation, or else a path to a FASTA of your
+own genome. csrnatss and the rest of the pipeline use `genome_fasta` unless this is a
+FASTA.
+
+## `program / homer / tss / gtf`
+
+Gene annotation passed to the TSS caller as `-gtf`, plain or gzipped. It is empty by
+default, but csrnatss has no other source of annotation, and neither has HOMER given a
+plain genome FASTA (an installed HOMER genome carries its own).
+
+Without an annotation, the caller has no annotated-TSS and exon sets to use as true and
+false positives, so it cannot choose an enrichment threshold from the data and falls back
+to `default_log2_fold`. The log then reports empty TP and FP sets, and
+`tss/<sample>.stats.txt` reports the promoter-distal and stable-transcript fractions as
+placeholders, which the pipeline rewrites to `na`. With a GTF, the same library reports
+non-empty sets and a threshold learned from its own data. (With the HOMER callers, ignore
+the `Skipping TSS assignment (can't find file for genome ...)` line in the log, which comes
+from the `annotatePeaks` calls inside HOMER wanting a full HOMER genome directory and
+appears either way.)
+
+Supplying an annotation **changes your TSS calls**, so compare a run that has one against
+your existing consensus rather than switching over mid-project.
+
+```yaml
+program:
+  homer:
+    tss:
+      gtf: "/path/to/annotation.gtf"
+```
+
+## `program / homer / tss / pseudo_count`, `default_log2_fold` and `local_fold`
+
+Three calling thresholds are configurable, each defaulting to HOMER's own value, which
+csrnatss shares:
+
+- `pseudo_count` (1.0) is added to both sides of the enrichment ratio to stabilize it at
+  low coverage. Raising it damps ratios driven by small counts, but no value requires
+  nonzero input coverage or guarantees that a cluster passes the other calling criteria.
+- `default_log2_fold` (1) is the threshold the caller uses whenever it has no annotation.
+- `local_fold` (2) is the local enrichment required during initial TSS identification.
 
 ## `filtering / exclude_failed_from_consensus`
 
@@ -386,7 +403,7 @@ defined by `qc / organelle_chroms`. These depths include non-organelle contigs l
 is floored at one read before depth normalization, and a threshold of 2 means twofold
 normalized enrichment. The screen measures enrichment only and does no significance
 testing, so low counts remain uncertain. It stays optional even in the
-[stricter configuration](#stricter-discovery-options), because HOMER already screens for
+[stricter configuration](#stricter-discovery-options), because the caller already screens for
 enrichment and this extra screen can remove weak genuine initiation. (Results from
 versions up to 0.16.2 with this screen enabled need regenerating; see `CHANGELOG.md`.)
 

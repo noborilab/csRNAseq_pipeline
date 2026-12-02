@@ -162,9 +162,16 @@ def tool_input(name):
     return [] if tool_executable(name) else ancient(TOOLS_DIR + "/" + name)
 
 
+# tssUtils is an R package rather than a binary: installed by install_tssutils into
+# TOOLS_DIR/R, or with program/tssutils/use_installed taken from the R library as it is.
+TSSUTILS_INSTALLED = bool((config["program"].get("tssutils", {}) or {}).get("use_installed", False))
+
+
 def tool_version(name):
     """The vendored commit of a tool (or the configured binary's path), given as a param to
     the rules that run it, so that refreshing the vendored copy reruns those rules."""
+    if name == "tssUtils" and TSSUTILS_INSTALLED:
+        return "installed"
     if tool_executable(name):
         return tool_executable(name)
     vendored = TOOLS_SRC / name / "VENDORED"
@@ -202,19 +209,20 @@ if TSS_GTF:
 # are the same program (81 diff lines, all renames and help text) and produce identical
 # tables, so switching is safe, but TSR ships with an unpatched "use lib" pointing at the
 # author's own install, so it only resolves HomerConfig when HOMER's bin directory is on
-# PERL5LIB. The default therefore stays on the legacy name.
-TSS_PROGRAM = config["program"]["homer"]["tss"].get("program", "findcsRNATSS.pl")
-# csrnatss (vendored, built by build_tool) is the alternative caller: a C port of
+# PERL5LIB.
+#
+# csrnatss (vendored, built by build_tool) is the default caller: a C port of
 # findcsRNATSS.pl that reads gzipped tag directories, needs no HOMER install and adds the
 # sensitive tier. It takes a FASTA genome rather than a HOMER genome name, so
 # program/homer/genome is used when it is a file and genome_fasta otherwise.
+TSS_PROGRAM = config["program"]["homer"]["tss"].get("program", "csrnatss")
 TSS_CSRNATSS = TSS_PROGRAM == "csrnatss"
+HOMER_GENOME = str(config["program"]["homer"].get("genome") or "")
 TSS_SENSITIVE = bool(config["program"]["homer"]["tss"].get("sensitive", False))
 if TSS_SENSITIVE and not TSS_CSRNATSS:
     sys.exit("ERROR: program/homer/tss/sensitive needs program/homer/tss/program: csrnatss")
 if TSS_CSRNATSS:
-    _genome = str(config["program"]["homer"].get("genome") or "")
-    TSS_GENOME = _genome if os.path.isfile(_genome) else (config.get("genome_fasta") or "none")
+    TSS_GENOME = HOMER_GENOME if os.path.isfile(HOMER_GENOME) else (config.get("genome_fasta") or "none")
     if TSS_GENOME != "none" and not os.path.isfile(TSS_GENOME):
         sys.exit(f"ERROR: csrnatss needs a FASTA genome; {TSS_GENOME!r} does not exist")
     if TSS_SENSITIVE and TSS_GENOME == "none":
@@ -223,7 +231,12 @@ if TSS_CSRNATSS:
             "which needs a FASTA genome (program/homer/genome or genome_fasta)"
         )
 else:
-    TSS_GENOME = config["program"]["homer"]["genome"]
+    if not HOMER_GENOME:
+        sys.exit(
+            f"ERROR: {TSS_PROGRAM} needs program/homer/genome, a HOMER genome name or a "
+            "genome FASTA"
+        )
+    TSS_GENOME = HOMER_GENOME
 # The GTF the caller reads: HOMER gets a plain copy of a gzipped one (rule unpack_gtf).
 CALLER_GTF = (
     INTERMEDIATE_DIR + "/annotation.gtf"
@@ -480,9 +493,14 @@ for i in range(sampletab.shape[0]):
 conda: "envs/full_env.yaml"
 
 
+# Alignment needs two cores (samtools sort runs alongside the aligner), and the HOMER
+# callers three, since findcsRNATSS.pl always runs three threads.
+MIN_CORES = 2 if TSS_CSRNATSS else 3
+
+
 onstart:
-    if workflow.cores < 3:
-        sys.exit("ERROR: This workflow requires minimum --cores 3.")
+    if workflow.cores < MIN_CORES:
+        sys.exit(f"ERROR: This workflow requires minimum --cores {MIN_CORES}.")
 
 
 # Everything downstream of TSS calling, which a signal-only run does not build.
@@ -844,7 +862,9 @@ rule make_tagdir:
         mem_mb=2000,
     params:
         bam2td=tool_cmd("bam2td"),
-        genome=config["program"]["homer"]["genome"],
+        # The 5' base summaries need the genome: program/homer/genome when it is a
+        # FASTA or a HOMER genome name, genome_fasta otherwise
+        genome=HOMER_GENOME or config.get("genome_fasta") or "",
         opt=config["program"]["homer"].get("tagdir", {}).get("extra_args", ""),
         organelles=config["qc"]["organelle_chroms"],
         compress=(
@@ -1667,7 +1687,7 @@ rule annotate_tss:
         regions=OUTPUT_DIR + "/tss.regions.members.txt",
         regions_bed=OUTPUT_DIR + "/tss.regions.bed",
         regions_cpm=OUTPUT_DIR + "/tss.regions.cpm.txt",
-        tssutils=ancient(TOOLS_DIR + "/R/tssUtils"),
+        tssutils=[] if TSSUTILS_INSTALLED else ancient(TOOLS_DIR + "/R/tssUtils"),
     output:
         anno=ANNO_DIR + "/tss.final.anno.txt",
         regions_anno=ANNO_DIR + "/regions/tss.regions.anno.txt",

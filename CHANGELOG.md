@@ -14,8 +14,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   share of the flanking sequence (csrnatss only): per csRNA library, for its core and
   sensitive calls and its matched input's calls, and in the summary, every csRNA
   library's calls overlaid, core and sensitive side by side.
+- `program/tssutils/use_installed`, to take tssUtils from the R library instead of
+  installing the vendored copy.
 
 ### Changed
+- **csrnatss is now the default TSS caller** (`program/homer/tss/program: csrnatss`), and
+  HOMER is needed only for its own callers, `findcsRNATSS.pl` and `findcsRNATSR.pl`, which
+  have to be set in the configuration. A configuration that left `program` out now gets
+  csrnatss's calls, so set `findcsRNATSS.pl` to keep HOMER's. `program/homer/genome` is
+  now optional (csrnatss reads `genome_fasta`) and required only with the HOMER callers,
+  the minimum is two cores rather than three with csrnatss, and `minimal_env.yaml` no
+  longer installs HOMER.
+- Both environment files, and `tsl/singularity.def`, now list Rsamtools and Biostrings
+  for the QC plots, and the container recipe also the R packages tssUtils imports, cairo
+  for the PNG plots and `hostname` for `run_info.txt`.
 - The schema defaults for `program/alignment_threads` (now 4) and `files/output_dir` and
   `files/intermediate_dir` (now `results`) match the example config, which the Snakefile
   reads first and so already supplied those values from the repository.
@@ -23,8 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The background bars of the "Initiator at summits" QC plot were blank whenever the
   caller's frequency table held a missing value.
-- `program/homer/genome` was meant to be required but the schema had placed `required`
-  among HOMER's properties, so it was never enforced.
+- The schema placed HOMER's `required: [genome]` among HOMER's properties, where it was
+  read as a property rather than a requirement.
 
 ## [0.19.0] - 2026-12-02
 

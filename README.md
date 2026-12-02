@@ -12,53 +12,62 @@ Two environment specs live under `workflow/envs/`:
 
 | File | Purpose |
 |------|---------|
-| `minimal_env.yaml` | Running the pipeline with bwa |
-| `full_env.yaml` | The same plus every aligner, the test suite and development tools |
+| `minimal_env.yaml` | Running the pipeline with bwa and csrnatss, the default TSS caller |
+| `full_env.yaml` | The same plus HOMER, every aligner, the test suite and development tools |
 
 ```bash
 conda env create -f workflow/envs/minimal_env.yaml
 conda activate csRNAseq
 ```
 
-HOMER is not on conda for every platform, so on anything other than Linux install it by
-following http://homer.ucsd.edu/homer/introduction/install.html (and delete the HOMER line
-from the yaml first if you still want to use the environment files). With `--use-conda`,
-the workflow uses the tracked `full_env.yaml` (relative to the Snakefile), which covers
-every supported aligner; on macOS, remove its HOMER entry as well. Core analysis versions
+HOMER is only needed for its own TSS callers (see below), so `minimal_env.yaml` leaves it
+out. It is on conda for Linux only; elsewhere install it by following
+http://homer.ucsd.edu/homer/introduction/install.html. With `--use-conda`, the workflow
+uses the tracked `full_env.yaml` (relative to the Snakefile), which covers every supported
+aligner and HOMER; on macOS, remove its HOMER entry first. Core analysis versions
 are pinned, but exact replay also needs an [environment snapshot](docs/reproducibility.md)
 to capture the transitive dependencies.
 
-[bfqutils](https://github.com/noborilab/bfqutils) and
-[bam2td](https://github.com/noborilab/bam2td) can be installed in either of two ways:
+Four tools of ours are vendored in `workflow/tools`, each at a tagged release recorded in
+its `VENDORED` file: [bfqutils](https://github.com/noborilab/bfqutils) (trimming),
+[bam2td](https://github.com/noborilab/bam2td) (tag directories),
+[csrnatss](https://github.com/noborilab/csrnatss) (TSS calling, when chosen) and
+[tssUtils](https://github.com/noborilab/tssUtils) (an R package, for the annotation).
+Each can be installed in either of two ways:
 
-- **By the workflow (the default).** Both are vendored in `workflow/tools` at a tagged
-  release (recorded in each `VENDORED` file) and compiled on the first run against the
-  libraries in the conda environment, which also supplies the compiler. There is nothing
-  to do, and the build log goes to `results/logs/build_<tool>.log`.
-- **Manually.** Build them from their repositories as their READMEs describe, then point
-  `program / bfqutils / executable` and `program / bam2td / executable` at the binaries (a
-  bare `bfqutils` works when it is on your PATH). The workflow then builds nothing, which
+- **By the workflow (the default).** The first run compiles bfqutils, bam2td and csrnatss
+  against the libraries in the conda environment, which also supplies the compiler, and
+  installs tssUtils into its own R library, all in `intermediate_dir/tools`. There is
+  nothing to do, and the logs go to `results/logs/build_<tool>.log` and
+  `results/logs/install_tssUtils.log`.
+- **Manually.** Build the three programs from their repositories as their READMEs
+  describe, then point `program / <tool> / executable` at the binaries (a bare `bfqutils`
+  works when it is on your PATH). For tssUtils, install it into your R library (for
+  instance with `remotes::install_github("noborilab/tssUtils@v0.2.2")`) and set
+  `program / tssutils / use_installed: true`. The workflow then builds nothing, which
   suits a cluster whose compute nodes have no compiler. Use the releases recorded in
-  `workflow/tools/*/VENDORED`, since those are the versions the pipeline is tested against.
+  `workflow/tools/*/VENDORED`, since those are the versions the pipeline is tested
+  against.
 
-TSS calling can also run without HOMER. With `program / homer / tss / program: csrnatss`
-the pipeline builds [csrnatss](https://github.com/noborilab/csrnatss), a C port of
-`findcsRNATSS.pl` vendored in `workflow/tools` like the two above, which takes a genome
-FASTA and the GTF. It adds two things HOMER lacks (read filters against small-RNA-like
-clusters, and an optional sensitive tier with `sensitive: true`, both described in the
-configuration guide), and HOMER is then not needed at all.
+TSS calling uses csrnatss by default, a C port of HOMER's `findcsRNATSS.pl` that takes
+the genome FASTA (`genome_fasta`) and a GTF (`program / homer / tss / gtf`). It adds two
+things HOMER lacks (read filters against small-RNA-like clusters, and an optional
+sensitive tier with `sensitive: true`, both described in the configuration guide), and it
+needs no HOMER install.
 
-Installing a HOMER genome with `perl configureHomer.pl -install tair10` is optional, but
-convenient when one exists for your organism, since those genomes come with their own
-annotation. Otherwise, point `program / homer / genome` at a genome FASTA and supply an
-annotation through `program / homer / tss / gtf`.
+To call TSSs with HOMER itself instead, set `program / homer / tss / program` to
+`findcsRNATSS.pl` (or `findcsRNATSR.pl`), install HOMER, and set `program / homer /
+genome`. That can be an installed HOMER genome (`perl configureHomer.pl -install tair10`),
+which brings its own annotation, or a genome FASTA, with the annotation then supplied
+through `program / homer / tss / gtf`.
 
 ## Running
 
 Once the environment is set up and your config and sample table are filled in, running the
 pipeline is an ordinary Snakemake invocation. `config/config_minimal_example.yaml` holds
-the few keys a first run needs, and `config/config.yaml` every key at its default. You will want at least three cores, since a
-couple of the HOMER programs always run three threads internally.
+the few keys a first run needs, and `config/config.yaml` every key at its default. You will
+want at least two cores, since samtools sort runs alongside the aligner, or three with the
+HOMER callers, since `findcsRNATSS.pl` always runs three threads.
 
 ```bash
 snakemake --cores 6 --configfile config/config.yaml        # add -n for a dry run first
@@ -91,11 +100,12 @@ covers each of them in full.
 |---|---|---|
 | `sample_table` | TSV of libraries, keyed on `sample_name` and `sample_type`, with `input_name` to share one input library across conditions | required |
 | `chrom_sizes` | Two-column TSV that decides which chromosomes survive the whole pipeline; omit organellar chromosomes here to exclude them | required |
+| `genome_fasta` | Genome FASTA, from which the aligner index is built and which csrnatss and the QC plots read | required with csrnatss |
 | `program / genome_index` | Aligner index, built from `genome_fasta` when it is absent | required |
-| `program / homer / genome` | An installed HOMER genome name, or a path to your own genome FASTA | required |
-| `program / homer / tss / gtf` | Gene annotation (plain or gzipped) for TSS calling, needed only when `program / homer / genome` is a plain FASTA, since installed HOMER genomes bring their own. Without an annotation from either source, HOMER cannot pick a per-library enrichment threshold and silently falls back to `default_log2_fold`. Adding one changes your TSS calls, so it is better not to switch mid-project | empty |
-| `program / homer / tss / pseudo_count`, `default_log2_fold`, `local_fold` | HOMER's own thresholds, exposed | HOMER's values |
-| `program / homer / tss / program`, `sensitive` | The TSS caller (`findcsRNATSS.pl`, `findcsRNATSR.pl` or the vendored `csrnatss`) and, with csrnatss, its sensitive tier | `findcsRNATSS.pl`, `false` |
+| `program / homer / tss / program`, `sensitive` | The TSS caller (the vendored `csrnatss`, or HOMER's `findcsRNATSS.pl` or `findcsRNATSR.pl`) and, with csrnatss, its sensitive tier. The caller's settings sit under `program / homer` whichever caller runs | `csrnatss`, `false` |
+| `program / homer / tss / gtf` | Gene annotation (plain or gzipped) for TSS calling. Without it (or, with the HOMER callers, an installed HOMER genome, which brings its own) the caller cannot pick a per-library enrichment threshold and falls back to `default_log2_fold`. Adding one changes your TSS calls, so it is better not to switch mid-project | empty |
+| `program / homer / tss / pseudo_count`, `default_log2_fold`, `local_fold` | The caller's thresholds, HOMER's own, which csrnatss shares | HOMER's values |
+| `program / homer / genome` | With the HOMER callers: an installed HOMER genome name, or a genome FASTA | empty |
 | `program / keep_unmapped_sample`, `keep_below_mapq_sample` | Retain this many discarded reads per library, so you can check afterwards what they were | 0 |
 | `qc / organelle_chroms` | Chromosomes treated as organellar when computing `PctNuclear` | `["Pt", "Mt"]` |
 | `qc / min_pct_nuclear`, `min_s_depletion`, `max_pretrna_pct`, `min_cs_frip` | FAIL thresholds behind `Status` in the initial QC table, the table that can change a run (a `min_cs_frip` of 0 is off) | 75, 3, 1, 0 |
@@ -121,7 +131,7 @@ covers each of them in full.
 | `trim` | Adapter trimming and length truncation, with bfqutils. |
 | `align` | Alignment with bwa-aln, bwa-mem, STAR, bowtie2 or hisat2, then MAPQ and length filtering. The unfiltered alignment is counted on the way past into `qc/align/{sample}.aln.raw.txt`. |
 | `make_tagdir` | Tag directory from the BAM, with bam2td. |
-| `find_tss_initial` | Per-library TSS calling with HOMER or csrnatss, using the paired input library as background. Runs on input libraries too, whose calls are used for QC and small-RNA masking. |
+| `find_tss_initial` | Per-library TSS calling with csrnatss (or HOMER), using the paired input library as background. Runs on input libraries too, whose calls are used for QC and small-RNA masking. |
 | `make_raw_bedgraph`, `raw_bw` | Strand-separated raw 5′-end bedGraphs, streamed from the tag directory by `scripts/tags_to_bedgraph.sh` into `intermediate_dir`, and the raw bigWigs made from them. |
 | `gather_stats` | Read counts, organellar counts, read-length summary and tag frequencies from the tag directories, plus the alignment loss from the per-library summaries. |
 | `merge_initial_tss` | Strand-aware merge of the per-library TSS BEDs, dropping chromosomes absent from `chrom_sizes`. |
@@ -190,13 +200,13 @@ See [normalization details](docs/reproducibility.md#normalization-and-bigwig-sca
 Given the same software, references, configuration and inputs, the result tables are
 ordered deterministically (reproducing the software environment is a separate matter).
 Every table is sorted on a coordinate key on the way out of the rule that makes it, because
-`findcsRNATSS.pl` emits rows in the order its threads finish, and the raw bigWigs are
+the HOMER callers emit rows in the order their threads finish, and the raw bigWigs are
 byte-identical between runs.
 
 Four things still differ between two runs, none of them a result: the wall-clock records
 in `benchmarks/`, the tool logs in `logs/`, `run_info.txt` (which is meant to be unique per run),
-and one line of `tss/{sample}.stats.txt`, where HOMER records the random draw it used for
-its temporary filenames. If you run into a different output directory, further files
+and, with the HOMER callers, one line of `tss/{sample}.stats.txt`, where HOMER records the
+random draw it used for its temporary filenames. If you run into a different output directory, further files
 differ, but only where a tool records its own command line, absolute paths included.
 
 ## Documentation

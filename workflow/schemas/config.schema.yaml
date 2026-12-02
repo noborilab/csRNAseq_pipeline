@@ -73,6 +73,16 @@ properties:
             description: >
               An existing csrnatss binary to use instead of building the copy
               vendored in workflow/tools. Empty by default.
+      tssutils:
+        type: object
+        properties:
+          use_installed:
+            type: boolean
+            default: false
+            description: >
+              Load tssUtils, for annotation/enable, from the R library instead of
+              installing the copy vendored in workflow/tools on the first run. Install
+              the release recorded in workflow/tools/tssUtils/VENDORED.
       alignment_threads:
         type: integer
         default: 4
@@ -208,9 +218,12 @@ properties:
         properties:
           genome:
             type: string
+            default: ""
             description: >
-              HOMER genome name (e.g. tair10, hg38) configured in your HOMER
-              installation, or a path to a genome FASTA.
+              For the HOMER callers: a HOMER genome name (e.g. tair10, hg38)
+              configured in your HOMER installation, or a path to a genome FASTA.
+              csrnatss and the rest of the pipeline use genome_fasta unless this is
+              a FASTA.
           tagdir:
             type: object
             properties:
@@ -248,28 +261,30 @@ properties:
                 default: "-includeSingleExons"
                 description: >
                   Extra arguments for the TSS caller. The default
-                  -includeSingleExons keeps TSSs of single-exon genes, which HOMER
-                  would otherwise filter out.
+                  -includeSingleExons keeps TSSs of single-exon genes, which the
+                  caller would otherwise filter out.
               gtf:
                 type: string
                 default: ""
                 description: >
-                  Gene annotation GTF passed to the TSS caller as -gtf. Without it
-                  or a HOMER genome carrying its own annotation, HOMER cannot learn
-                  an enrichment threshold per library and quietly falls back to
+                  Gene annotation GTF passed to the TSS caller as -gtf (it may be
+                  gzipped). Without it (or, for the HOMER callers, a HOMER genome
+                  carrying its own annotation), the caller cannot learn an
+                  enrichment threshold per library and falls back to
                   default_log2_fold. Adding one changes the TSS calls, so compare
                   the results before adopting it in an ongoing project.
               program:
                 type: string
                 enum: ["findcsRNATSS.pl", "findcsRNATSR.pl", "csrnatss"]
-                default: "findcsRNATSS.pl"
+                default: "csrnatss"
                 description: >
-                  TSS caller. HOMER's findcsRNATSS.pl and findcsRNATSR.pl give
-                  identical calls, and the default keeps the legacy name because
-                  findcsRNATSR.pl finds HomerConfig only when HOMER's bin directory
-                  is on PERL5LIB. csrnatss is a C port vendored in workflow/tools
-                  that needs no HOMER install and changes the calls in a few ways
-                  described in docs/configuration.md.
+                  TSS caller. csrnatss, the default, is a C port of HOMER's
+                  findcsRNATSS.pl vendored in workflow/tools, which needs no HOMER
+                  install and differs from it in a few ways described in
+                  docs/configuration.md. findcsRNATSS.pl and findcsRNATSR.pl run
+                  HOMER itself (they give identical calls, but findcsRNATSR.pl finds
+                  HomerConfig only when HOMER's bin directory is on PERL5LIB) and need
+                  program/homer/genome.
               sensitive:
                 type: boolean
                 default: false
@@ -300,11 +315,8 @@ properties:
                 description: >
                   HOMER -L, the local fold enrichment required during initial TSS
                   identification. The default matches HOMER's own.
-        required:
-          - genome
     required:
       - genome_index
-      - homer
   filtering:
     type: object
     properties:

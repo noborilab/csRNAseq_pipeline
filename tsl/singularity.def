@@ -31,7 +31,9 @@ From: almalinux:9.4
     dnf -y install openssl-devel ncurses-devel libdeflate-devel
     dnf -y install libxml2-devel
     dnf -y install git
-    dnf -y install gawk
+    dnf -y install gawk hostname
+    # R's png(type = "cairo") for the QC plots
+    dnf -y install cairo pango libXt dejavu-sans-fonts
     dnf -y install python3.11
 
     mkdir -p /opt/software
@@ -58,6 +60,9 @@ From: almalinux:9.4
     make install
     ldconfig
 
+    # HOMER, for the HOMER TSS callers (findcsRNATSS.pl, findcsRNATSR.pl) only; csrnatss,
+    # the default caller, is vendored and built by the pipeline. Drop this block for an
+    # image that only ever runs csrnatss.
     mkdir -p /opt/software/homer
     cd /opt/software/homer
     wget http://homer.ucsd.edu/homer/configureHomer.pl
@@ -86,6 +91,11 @@ From: almalinux:9.4
     R -e "install.packages('BiocManager', repos='http://cran.us.r-project.org')"
     R -e "BiocManager::install('rtracklayer', version='3.20', ask=FALSE)"
     R -e "BiocManager::install('edgeR', version='3.20', ask=FALSE)"
+    # Rsamtools and Biostrings for the QC plots; GenomicFeatures, txdbmaker, AnnotationDbi
+    # and matrixStats for the vendored tssUtils, which annotation/enable installs on the
+    # first run
+    R -e "BiocManager::install(c('Rsamtools', 'Biostrings', 'GenomicFeatures', 'txdbmaker', 'AnnotationDbi', 'matrixStats'), version='3.20', ask=FALSE)"
+    R -e "for (p in c('readr', 'rtracklayer', 'edgeR', 'Rsamtools', 'Biostrings', 'GenomicFeatures', 'txdbmaker', 'AnnotationDbi', 'matrixStats')) if (!requireNamespace(p, quietly = TRUE)) stop(p, ' failed to install'); if (!capabilities('cairo')) stop('R has no cairo support')"
 
     cd /opt/software
     # The workflow was copied from the reviewed local checkout in %files.

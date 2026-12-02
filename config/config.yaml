@@ -27,6 +27,9 @@ program:
     executable: ""
   csrnatss:
     executable: ""
+  tssutils:
+    # Use tssUtils from the R library instead of installing the vendored copy
+    use_installed: false
   # Threads per alignment job (capped by --cores)
   alignment_threads: 4
   # bwa-aln, bwa-mem, STAR, bowtie2 or hisat2 (only bwa-aln is fully tested)
@@ -60,9 +63,11 @@ program:
     # Lower for small genomes: min(14, floor(log2(genome_size_bp) / 2 - 1)),
     # e.g. 12 for Arabidopsis (~135 Mb)
     genome_sa_index_nbases: 14
+  # The TSS caller's settings (the key keeps HOMER's name for the original caller)
   homer:
-    # A HOMER genome name (e.g. tair10) or a genome FASTA; csrnatss needs a FASTA
-    genome: "path/to/genome.fa"
+    # For the HOMER callers only: a HOMER genome name (e.g. tair10) or a genome FASTA.
+    # csrnatss and the rest of the pipeline use genome_fasta unless this is a FASTA
+    genome: ""
     tagdir:
       extra_args: ""
       # Gzip the tag files (about a sixth of the size); HOMER run by hand on them
@@ -72,14 +77,15 @@ program:
       size: 100
       ntagthreshold: 3
       extra_args: "-includeSingleExons"
-      # Gene annotation; without one HOMER falls back to default_log2_fold.
-      # Setting it changes the TSS calls, so compare before adopting it.
+      # Gene annotation (may be gzipped); without one the caller falls back to
+      # default_log2_fold. Setting it changes the TSS calls, so compare before adopting it.
       gtf: ""
-      # findcsRNATSS.pl, findcsRNATSR.pl or csrnatss (the vendored C port, which
-      # needs no HOMER install); sensitive applies to csrnatss only
-      program: "findcsRNATSS.pl"
+      # csrnatss (the vendored C port of findcsRNATSS.pl, no HOMER needed), or HOMER's
+      # findcsRNATSS.pl or findcsRNATSR.pl (which need HOMER and the genome above);
+      # sensitive, csrnatss only, adds its sensitive tier
+      program: "csrnatss"
       sensitive: false
-      # HOMER's own defaults
+      # HOMER's own defaults, which csrnatss shares
       pseudo_count: 1.0
       default_log2_fold: 1
       local_fold: 2

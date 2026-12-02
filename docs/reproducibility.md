@@ -8,10 +8,11 @@ runs. Automatic conda deployment in Snakemake 9.13.3 requires the `conda` execut
 with micromamba alone, activate the prepared environment (or `micromamba run` it) and
 omit `--use-conda`. Both specs pin the core analysis packages, but optional tools and
 transitive dependencies are not fully locked, and a successful solve does not mean every
-platform has been tested. HOMER must be installed manually on macOS. `bfqutils` and
-`bam2td` are vendored at tagged releases in `workflow/tools` and built by the pipeline,
-so their versions travel with the workflow (`workflow/tools/vendor.sh` refreshes them
-from an upstream checkout).
+platform has been tested. HOMER, needed only for its own TSS callers, must be installed
+manually on macOS. `bfqutils`, `bam2td`, `csrnatss` and `tssUtils` are vendored at tagged
+releases in `workflow/tools` and built or installed by the pipeline, so their versions
+travel with the workflow (`workflow/tools/vendor.sh` refreshes them from an upstream
+checkout).
 
 Once an environment is tested, archive its exact package build list:
 

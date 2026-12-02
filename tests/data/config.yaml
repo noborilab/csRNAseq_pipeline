@@ -39,6 +39,9 @@ program:
     tagdir:
       extra_args: ""
     tss:
+      # HOMER, which the golden QC tables were made with; the csrnatss e2e case
+      # switches to csrnatss
+      program: "findcsRNATSS.pl"
       size: 100
       ntagthreshold: 3
       extra_args: ""

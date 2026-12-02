@@ -8,8 +8,9 @@ and the release entries in `CHANGELOG.md` record what prompted each choice at th
 
 ## Why an annotation matters so much
 
-Without an annotation, whether from an installed HOMER genome or from `program / homer /
-tss / gtf`, HOMER has no annotated TSSs and no exons to use as true and false positives,
+Without an annotation, from `program / homer / tss / gtf` (or, with the HOMER callers, an
+installed HOMER genome), the TSS caller has no annotated TSSs and no exons to use as true
+and false positives,
 so it cannot choose an enrichment threshold from the data. It falls back to
 `default_log2_fold` and says so only in passing:
 
@@ -29,10 +30,10 @@ Maximum CDF difference: 0.8
 log2 fold vs. input: 0.415031488137169
 ```
 
-The TP and FP counts are what tell you whether an annotation took effect. (You can ignore
-the `Skipping TSS assignment (can't find file for genome ...)` line, which appears either
-way; it comes from the `annotatePeaks` calls inside HOMER wanting a full HOMER genome
-directory for their own TSS-distance annotation.)
+The TP and FP counts are what tell you whether an annotation took effect. (With the HOMER
+callers you can ignore the `Skipping TSS assignment (can't find file for genome ...)`
+line, which appears either way; it comes from the `annotatePeaks` calls inside HOMER
+wanting a full HOMER genome directory for their own TSS-distance annotation.)
 
 ## Why a low learned threshold is a warning, not a failure
 
@@ -157,5 +158,5 @@ input and preparation controls.
 HOMER's `findcsRNATSS.pl` calls itself a legacy placeholder and points at
 `findcsRNATSR.pl`, but the two are the same program; the diff is renames and help text,
 and a row-for-row comparison on a full-size library found their output tables identical.
-The default stays on the legacy name only because `findcsRNATSR.pl` ships with an
-unpatched `use lib` pointing at its author's own install.
+Of the two HOMER callers, the legacy name is the safer choice only because
+`findcsRNATSR.pl` ships with an unpatched `use lib` pointing at its author's own install.

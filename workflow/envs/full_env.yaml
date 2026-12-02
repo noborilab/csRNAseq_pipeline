@@ -22,8 +22,10 @@ dependencies:
   - hisat2 >=2.2                    # e2e/hisat2 test
   - samtools =1.22.1
 
-  # ── TSS detection & quantification (HOMER) ──────────────────────────────────
-  # Available on Linux via bioconda. macOS users must install HOMER manually:
+  # ── TSS calling with HOMER ──────────────────────────────────────────────────
+  # csrnatss, the default caller, needs no HOMER, but the HOMER callers
+  # (findcsRNATSS.pl, findcsRNATSR.pl) and the golden e2e test do. Available on Linux via
+  # bioconda; on macOS, delete this line and install HOMER manually:
   #   http://homer.ucsd.edu/homer/introduction/install.html
   - homer =5.1
 
@@ -34,7 +36,11 @@ dependencies:
   - bioconductor-genomicranges =1.58.0 # pulled in by rtracklayer; listed explicitly
   - bioconductor-iranges =2.40.0       # pulled in by GenomicRanges; listed explicitly
   - r-readr =2.1.5                   # fast TSV reading
-  - bioconductor-genomicfeatures # annotation (tssUtils), with annotation/enable
+  - bioconductor-rsamtools =2.22.0   # QC plots: genome sequence at the TSSs
+  - bioconductor-biostrings =2.74.0
+  # The vendored tssUtils (installed on the first run with annotation/enable) and
+  # what it imports
+  - bioconductor-genomicfeatures
   - bioconductor-txdbmaker       # building the transcript database from the GTF
   - bioconductor-annotationdbi
   - r-matrixstats
@@ -46,8 +52,8 @@ dependencies:
   - snakefmt >=0.8                  # Snakemake file formatter / linter
   - vim
 
-  # ── Building the vendored bfqutils and bam2td ────────────────────────────────
-  # Both are vendored in workflow/tools and compiled on the first run (rule
+  # ── Building the vendored bfqutils, bam2td and csrnatss ──────────────────────
+  # All three are vendored in workflow/tools and compiled on the first run (rule
   # build_tool) against these libraries. All but c-compiler already come in with
   # samtools and r-base; they are listed so the build never depends on that.
   - c-compiler
