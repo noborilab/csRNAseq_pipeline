@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-02
+
 ### Added
 - `config/config_minimal_example.yaml`, the few keys a first run needs. `config/config.yaml`
   now lists every key at its schema default, which a new schema test checks.
@@ -776,7 +778,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read is forward-strand, which had crashed `rtracklayer::export.bw()`.
 - `zcat` on macOS cannot decompress `.gz` files; replaced with `gzip -dc` throughout.
 
-[Unreleased]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.16.8...v0.17.0
