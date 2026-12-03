@@ -34,6 +34,10 @@ program:
   alignment_threads: 4
   # bwa-aln, bwa-mem, STAR, bowtie2 or hisat2 (only bwa-aln is fully tested)
   alignment_program: "bwa-aln"
+  # Align each distinct read sequence once (bwa-aln and bwa-mem only), with a table of
+  # at most this many MB per library
+  collapse_reads: True
+  collapse_memory_mb: 2048
   # Keep the trimmed FASTQ files and BAMs after use
   keep_trimmed_fastq: True
   keep_bam: True

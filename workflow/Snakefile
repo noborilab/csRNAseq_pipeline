@@ -100,6 +100,20 @@ MIN_ALN_THREADS = max(2, config["program"]["alignment_threads"])
 # Two bfqutils processes, trimming and stats, the second of which also compresses the
 # trimmed reads, in process, with libdeflate.
 MIN_TRIM_THREADS = 2
+# Collapsing identical reads before alignment (rule collapse_reads): each distinct sequence
+# is aligned once, named with its number of reads, and bam2td -collapsed counts each
+# alignment that many times. Only for bwa, which ignores base qualities, so identical
+# sequences align identically and the tag directories come out the same; bowtie2 and
+# hisat2 score with qualities, and STAR's read totals come from its own log.
+COLLAPSE = bool(config["program"].get("collapse_reads", True)) and config["program"][
+    "alignment_program"
+] in ("bwa-aln", "bwa-mem")
+COLLAPSE_MB = int(config["program"].get("collapse_memory_mb", 2048))
+if config["program"].get("collapse_reads", True) and not COLLAPSE:
+    sys.stderr.write(
+        "NOTE: program/collapse_reads applies to bwa-aln and bwa-mem only, so with "
+        f"{config['program']['alignment_program']} every read is aligned.\n"
+    )
 _retired = [k for k in ("use_pigz", "pigz_threads") if k in config["program"]["bfqutils"]]
 if _retired:
     sys.stderr.write(
@@ -250,7 +264,8 @@ CALLER_GTF = (
 # windows.
 TSS_MERGE = config["filtering"].get("tss_merge", "summit")
 
-# QC plots (rule qc_plots): PNGs, PDFs and a page to browse them in qc/plots.
+# QC plots (rules qc_plots_library and qc_plots): PNGs, PDFs and a page to browse them in
+# qc/plots.
 QC_PLOTS = bool((config.get("qc", {}) or {}).get("plots", True))
 
 # Annotation of the final TSSs (rules tss_shape and annotate_tss): classes and nearest
@@ -349,6 +364,32 @@ if (
     )
 
 NEED_INDEX = not os.path.exists(INDEX_SENTINEL)
+
+
+def align_mem_mb(threads):
+    """The memory an alignment job declares, which Snakemake schedules by when it is given
+    --resources mem_mb. For bwa: the index it loads (.bwt, .sa and .pac, about 1.75 times
+    the genome FASTA when the index is still to be built), samtools sort's default 768 MB
+    for each sorting thread, and 512 MB for bwa itself (1 GB for bwa mem, which buffers a
+    batch of reads per thread). Arabidopsis comes to about 2.3 GB with 4 threads, against a
+    measured peak of 2.05 GB. The other aligners, and a bwa index whose size cannot be
+    told, declare 8 GB."""
+    aln = config["program"]["alignment_program"]
+    if aln not in ("bwa-aln", "bwa-mem"):
+        return 8000
+    index = config["program"]["genome_index"]
+    parts = [index + ext for ext in (".bwt", ".sa", ".pac")]
+    fasta = config.get("genome_fasta") or ""
+    if all(os.path.isfile(f) for f in parts):
+        index_mb = sum(os.path.getsize(f) for f in parts) / 2**20
+    elif fasta and os.path.isfile(fasta) and not fasta.endswith(".gz"):
+        index_mb = 1.75 * os.path.getsize(fasta) / 2**20
+    else:
+        return 8000
+    if aln == "bwa-aln":
+        return int(index_mb + 768 * max(1, threads - 2) + 512)
+    return int(index_mb + 768 + 1024)
+
 if NEED_INDEX and not config.get("genome_fasta"):
     sys.exit(
         "ERROR: genome_index not found and genome_fasta is not set. "
@@ -651,6 +692,28 @@ rule trim:
         """
 
 
+rule collapse_reads:
+    message:
+        "Collapsing identical reads in {wildcards.sample}"
+    input:
+        fq=INTERMEDIATE_DIR + "/trim/{sample}.fq.gz",
+        bfqutils=tool_input("bfqutils"),
+    output:
+        temp(INTERMEDIATE_DIR + "/trim/{sample}.collapsed.fa.gz"),
+    log:
+        # Reads in, records out, and how often the table filled (Flushes)
+        TRIM_QC_DIR + "/{sample}.collapse.txt",
+    benchmark:
+        BENCH_DIR + "/{sample}.collapse.benchmark.txt"
+    resources:
+        mem_mb=COLLAPSE_MB + 256,
+    params:
+        bfqutils=tool_cmd("bfqutils"),
+        mem=COLLAPSE_MB,
+    shell:
+        "{params.bfqutils:q} collapse -m {params.mem} -Z 1 -o {log:q} {input.fq:q} > {output:q}"
+
+
 def build_index_cmd(fasta, index, threads):
     aln = config["program"]["alignment_program"]
     if aln in ("bwa-aln", "bwa-mem"):
@@ -705,6 +768,8 @@ def build_aln_cmd(i, o, l_flagstat, l_aln, l_alnraw, l_unmapped, l_belowmapq, t)
         )
         if star_log:
             cmd += f"-v star_log={star_log} "
+        if COLLAPSE:
+            cmd += "-v collapsed=1 "
         if keep_unmapped > 0 and sample_unmapped:
             cmd += f"-v unmapped_fq={l_unmapped} -v unmapped_n={keep_unmapped} "
         # Unlike the unmapped sample, this one works for every aligner: reads below the
@@ -823,7 +888,11 @@ rule align:
     message:
         "Aligning {wildcards.sample}"
     input:
-        fq=INTERMEDIATE_DIR + "/trim/{sample}.fq.gz",
+        fq=(
+            INTERMEDIATE_DIR + "/trim/{sample}.collapsed.fa.gz"
+            if COLLAPSE
+            else INTERMEDIATE_DIR + "/trim/{sample}.fq.gz"
+        ),
         idx=INDEX_SENTINEL,
     output:
         bam=temp(INTERMEDIATE_DIR + "/bam/{sample}.sort.bam")
@@ -846,7 +915,7 @@ rule align:
         BENCH_DIR + "/{sample}.align.benchmark.txt",
     threads: MIN_ALN_THREADS
     resources:
-        mem_mb=8000,
+        mem_mb=lambda wildcards, threads: align_mem_mb(threads),
     shell:
         build_aln_cmd(
             "{input.fq}",
@@ -883,7 +952,9 @@ rule make_tagdir:
         # The 5' base summaries need the genome: program/homer/genome when it is a
         # FASTA or a HOMER genome name, genome_fasta otherwise
         genome=HOMER_GENOME or config.get("genome_fasta") or "",
-        opt=config["program"]["homer"].get("tagdir", {}).get("extra_args", ""),
+        # -collapsed: each alignment of a collapsed read counts as many reads as its name says
+        opt=config["program"]["homer"].get("tagdir", {}).get("extra_args", "")
+        + (" -collapsed" if COLLAPSE else ""),
         organelles=config["qc"]["organelle_chroms"],
         compress=(
             "--compress"
@@ -937,7 +1008,8 @@ rule find_tss_initial:
         BENCH_DIR + "/{sample}.find_tss.benchmark.txt",
     threads: 3
     resources:
-        mem_mb=8000,
+        # csrnatss peaked at 0.6 GB on libraries of 150 million reads
+        mem_mb=2000 if TSS_CSRNATSS else 8000,
     params:
         prefix=TSS_DIR + "/{sample}",
         prog=(tool_cmd("csrnatss") + " call") if TSS_CSRNATSS else TSS_PROGRAM,
@@ -1075,7 +1147,8 @@ rule raw_bw:
     benchmark:
         BENCH_DIR + "/{sample}.raw_bw.benchmark.txt",
     resources:
-        mem_mb=4000,
+        # Peaked at 1.0 GB on Arabidopsis libraries of 150 million reads
+        mem_mb=2500,
     params:
         cs=config["chrom_sizes"],
     script:
@@ -1498,6 +1571,50 @@ rule normalize_tss_quantification:
         "scripts/normalize_tss_quantification.R"
 
 
+rule qc_plots_library:
+    message:
+        "Drawing the QC plots for {wildcards.sample}"
+    wildcard_constraints:
+        sample="|".join(CALL_CS_IDS) if CALL_CS_IDS else "(?!)",
+    input:
+        qc=OUTPUT_DIR + "/qc_final_cs.txt",
+        # The library's and its matched input's read lengths and calls
+        td=lambda wildcards: [OUTPUT_DIR + "/tagdir/" + wildcards.sample]
+        + ([control_tagdir(wildcards.sample)] if control_tagdir(wildcards.sample) else []),
+        tss=lambda wildcards: [TSS_DIR + "/" + wildcards.sample + ".tss.txt"]
+        + [
+            TSS_DIR + "/" + c + ".tss.txt"
+            for c in [get_matching_sample(wildcards.sample)]
+            if c and c in CALL_IDS
+        ],
+        bw=expand(OUTPUT_DIR + "/bw/{{sample}}.rpm.{strand}.bw", strand=["pos", "neg"]),
+        summits=TSS_DIR + "/{sample}.tss.summits.txt" if TSS_MERGE == "summit" else [],
+        common_code=str(Path(workflow.current_basedir) / "scripts" / "qc_plots_common.R"),
+    output:
+        pdf=QC_DIR + "/plots/{sample}.pdf",
+        # What it drew, for the page rule qc_plots writes
+        panels=INTERMEDIATE_DIR + "/qc_plots/{sample}.panels.tsv",
+    benchmark:
+        BENCH_DIR + "/{sample}.qc_plots.benchmark.txt"
+    resources:
+        # Peaked at 1.8 GB on Arabidopsis libraries of 150 million reads
+        mem_mb=2500,
+    params:
+        ids=" ".join(sampletab["id"]),
+        sample_names=" ".join(sampletab["sample_name"]),
+        sample_types=" ".join(sampletab["sample_type"]),
+        called=" ".join(CALL_CS_IDS),
+        controls=" ".join(get_matching_sample(s) or "NA" for s in CALL_CS_IDS),
+        fasta=SHAPE_GENOME,
+        gtf=TSS_GTF,
+        tagdir_dir=OUTPUT_DIR + "/tagdir",
+        tss_dir=TSS_DIR,
+        bed_dir=TSS_DIR,
+        bw_dir=OUTPUT_DIR + "/bw",
+    script:
+        "scripts/qc_plots_library.R"
+
+
 rule qc_plots:
     message:
         "Drawing the QC plots"
@@ -1508,18 +1625,14 @@ rule qc_plots:
         regions=OUTPUT_DIR + "/tss.regions.cpm.txt",
         td=expand(OUTPUT_DIR + "/tagdir/{sample}", sample=list(sampletab["id"])),
         tss=expand(TSS_DIR + "/{sample}.tss.txt", sample=CALL_CS_IDS),
-        bw=expand(OUTPUT_DIR + "/bw/{sample}.rpm.{strand}.bw", sample=CS_IDS, strand=["pos", "neg"]),
-        summits=(
-            expand(TSS_DIR + "/{sample}.tss.summits.txt", sample=CALL_CS_IDS)
-            if TSS_MERGE == "summit"
-            else []
-        ),
+        # Every library's own panels, drawn one job per library
+        panels=expand(INTERMEDIATE_DIR + "/qc_plots/{sample}.panels.tsv", sample=CALL_CS_IDS),
+        common_code=str(Path(workflow.current_basedir) / "scripts" / "qc_plots_common.R"),
     output:
         html=QC_DIR + "/plots/index.html",
         summary=QC_DIR + "/plots/summary.pdf",
-        per_library=expand(QC_DIR + "/plots/{sample}.pdf", sample=CALL_CS_IDS),
     benchmark:
-        BENCH_DIR + "/qc_plots.benchmark.txt",
+        BENCH_DIR + "/qc_plots.benchmark.txt"
     resources:
         mem_mb=4000,
     params:
@@ -1534,12 +1647,8 @@ rule qc_plots:
         min_s_depletion=MIN_S_DEPLETION,
         max_pretrna_pct=MAX_PRETRNA_PCT,
         min_repl_cor=MIN_REPL_COR,
-        fasta=SHAPE_GENOME,
-        gtf=TSS_GTF,
         tagdir_dir=OUTPUT_DIR + "/tagdir",
         tss_dir=TSS_DIR,
-        bed_dir=TSS_DIR,
-        bw_dir=OUTPUT_DIR + "/bw",
     script:
         "scripts/qc_plots.R"
 
@@ -1795,7 +1904,8 @@ rule generate_normalized_bw:
     benchmark:
         BENCH_DIR + "/{sample_cs}.generate_bw.benchmark.txt",
     resources:
-        mem_mb=4000,
+        # Peaked at 1.3 GB on Arabidopsis libraries of 150 million reads
+        mem_mb=2500,
     params:
         cs=config["chrom_sizes"],
         mask_srnas=config["filtering"]["mask_srnas_from_bw"],

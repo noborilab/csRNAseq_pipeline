@@ -106,6 +106,39 @@ STAR defaults to end-to-end alignment of uniquely mapping reads without splicing
 --no-spliced-alignment --no-softclip"`, so that neither splicing nor soft-clipping can
 move a read's 5′ end, which is what marks the TSS.
 
+## `program / collapse_reads` and `program / collapse_memory_mb`
+
+csRNA-seq libraries repeat the same sequences many times over: in one of our test
+libraries, the 55 million reads that passed the alignment filters came from under 8 million
+distinct positions, and most of the reads that did not pass were multi-mapping fragments
+of rRNA and tRNA. With `collapse_reads` on (the default), rule `collapse_reads` writes each
+distinct trimmed sequence once, named with the number of reads that had it, the aligner
+aligns that, and bam2td counts each alignment as that many reads. bwa ignores base
+qualities and places identical sequences identically, so the tag directories, and
+everything made from them, come out the same as from aligning every read, while the
+aligner's work grows with the number of distinct sequences rather than reads. The read-flow counts in `qc/align/{sample}.aln.raw.txt` are
+weighted the same way and so stay in reads.
+
+It applies to bwa-aln and bwa-mem only. bowtie2 and hisat2 score mismatches by base
+quality, which collapsed reads no longer carry, and STAR reports its read totals in its own
+log, so with those aligners every read is aligned whatever the setting. A few things do
+change with collapsing on: a kept BAM (`keep_bam`) holds one record per distinct sequence,
+named `<n>_x<count>`, and so does the flagstat in `qc/align/{sample}.aln.txt`; the samples
+of discarded reads (`keep_*_sample`) are samples of distinct sequences, with placeholder
+qualities.
+
+`collapse_memory_mb` (2048) caps each library's table of distinct sequences. A library with
+more distinct sequences than fit is collapsed in several rounds, so some sequences are
+aligned more than once; the counts, and so the results, are the same. `qc/trim/{sample}.collapse.txt`
+gives the reads in, the records out, and the number of extra rounds (`Flushes`). Several
+libraries collapse at once, each declaring this much memory plus a little, so on a shared
+node it is worth giving Snakemake the memory it may use, `--resources mem_mb=<MB>`, so that
+it does not start more of them than fit.
+
+Turning it on or off in an existing project reruns alignment and everything after it, so
+a project begun before version 0.22.0 that should keep its alignments can set
+`collapse_reads: false`.
+
 ## `program / keep_unmapped_sample` and `program / keep_below_mapq_sample`
 
 How many discarded reads to keep per library from each of the two classes that account
@@ -494,9 +527,10 @@ Only the initial `Status` feeds `collect_consensus_tss`; see the closing note in
 
 ## `qc / plots`
 
-On by default. `qc_plots` writes `qc/plots/index.html`, a page for browsing every plot,
-along with the same plots as PNGs, in `summary.pdf` and in one PDF per called csRNA
-library. A plot whose data the run lacks says so: TSS classes, enrichment and the metaplot
+On by default. `qc_plots_library` draws each called csRNA library's plots, one job per
+library, and `qc_plots` the plots across libraries and `qc/plots/index.html`, a page for
+browsing every plot, along with the same plots as PNGs, in `summary.pdf` and in one PDF per
+called csRNA library. A plot whose data the run lacks says so: TSS classes, enrichment and the metaplot
 need the GTF, the initiator plot needs a genome FASTA and summit merging, and TSS shape
 needs csrnatss as the caller. It takes about a minute for a handful of Arabidopsis
 libraries.

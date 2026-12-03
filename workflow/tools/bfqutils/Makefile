@@ -74,6 +74,9 @@ clean/bfq:
 
 clean: clean/libz clean/libdeflate clean/bfq
 
+src/bfqcollapse.o: src/bfqcollapse.c src/bfqout.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 src/bfqmerge.o: src/bfqmerge.c src/bfqqual.h src/bfqoverlap.h src/bfqout.h src/bfqread.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -89,7 +92,7 @@ src/bfqtrimse.o: src/bfqtrimse.c src/bfqqual.h src/bfqout.h src/bfqread.h
 src/bfqutils.o: src/bfqutils.c
 	$(CC) $(CFLAGS) -c $^ -o $@
 
-bfqutils: src/bfqmerge.o src/bfqstats.o src/bfqtrimpe.o src/bfqtrimse.o src/bfqutils.o $(DEFLATE)
+bfqutils: src/bfqcollapse.o src/bfqmerge.o src/bfqstats.o src/bfqtrimpe.o src/bfqtrimse.o src/bfqutils.o $(DEFLATE)
 	$(CC) $(LDFLAGS) $(filter %.o,$^) -o $@ $(ZLIB) $(DEFLATE) $(LDLIBS)
 
 test: bfqutils

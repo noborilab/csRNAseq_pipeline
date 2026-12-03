@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include "bfqcollapse.h"
 #include "bfqmerge.h"
 #include "bfqstats.h"
 #include "bfqtrimpe.h"
@@ -35,6 +36,7 @@ static void help(void) {
         "    trimpe     Adapter trimming for paired-end reads via overlap analysis\n"
         "    merge      Paired-end read merging\n"
         "    stats      FastQ statistics\n"
+        "    collapse   Collapse identical sequences into counted FASTA records\n"
         "    version    Print the version number and exit\n"
         "    help       Print this message and exit\n"
         "For subcommand usage, try: bfqutils <subcommand> -h\n"
@@ -62,6 +64,8 @@ int main(int argc, char **argv) {
         return main_merge(argc - 1, argv + 1);
     } else if (strcmp(argv[1], "stats") == 0) {
         return main_stats(argc - 1, argv + 1);
+    } else if (strcmp(argv[1], "collapse") == 0) {
+        return main_collapse(argc - 1, argv + 1);
     } else {
         fprintf(stderr, "Error: Unknown subcommand '%s'; try 'help' for usage\n", argv[1]);
         return EXIT_FAILURE;

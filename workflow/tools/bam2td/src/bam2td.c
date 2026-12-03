@@ -128,6 +128,7 @@ typedef struct opts_t {
   bool single_file;
   bool sspe;
   bool omit_sn;
+  bool collapsed;
   bool v;
 } opts_t;
 
@@ -172,6 +173,8 @@ static void usage(FILE *out) {
 "  -single             write one genome.tags.tsv rather than per-chromosome files\n"
 "\nAdditional bam2td options (not HOMER options):\n"
 "  -p <int>            htslib decoder threads (default 1)\n"
+"  -collapsed          read names end in _x<count>, the number of identical\n"
+"                      reads a record stands for; each counts that many times\n"
 "  -v                  verbose progress\n"
 "  -h, --help          show this help\n"
 "  --version           print version\n"
@@ -260,6 +263,7 @@ static void parse_args(int argc, char **argv, opts_t *opts) {
     else if (!strcmp(a, "-single")) opts->single_file = true;
     else if (!strcmp(a, "-omitSN")) opts->omit_sn = true;
     else if (!strcmp(a, "-rmsoft")) opts->omit_sn = false;
+    else if (!strcmp(a, "-collapsed")) opts->collapsed = true;
     else if (!strcmp(a, "-v")) opts->v = true;
     else if (a[0] == '-' && a[1] != '\0') {
       quit("Unsupported option: %s. Only the import options listed by -h are supported; use HOMER for other features.", a);
@@ -406,6 +410,21 @@ static bool compute_tag(const bam1_t *b, const opts_t *opts, tag_t *out) {
   // A complete pair contributes one tag only when both alignments pass filters.
   out->half_weight = is_paired(b);
   return true;
+}
+
+// With -collapsed, the number of reads an alignment stands for, from the _x<count> at the
+// end of its name: reads collapsed to one record per distinct sequence before alignment.
+static uint64_t collapsed_count(const bam1_t *b) {
+  const char *name = bam_get_qname(b);
+  const char *x = strrchr(name, '_');
+  if (x != NULL && x[1] == 'x' && x[2] >= '0' && x[2] <= '9') {
+    char *end = NULL;
+    errno = 0;
+    const unsigned long long n = strtoull(x + 2, &end, 10);
+    if (!errno && *end == '\0' && n > 0) return (uint64_t) n;
+  }
+  quit("Read '%s' has no _x<count> at the end of its name, which -collapsed needs.", name);
+  return 0;
 }
 
 // Writers -------------------------------------------------------------------
@@ -844,11 +863,14 @@ int main(int argc, char **argv) {
     tag_t tag;
     if (!compute_tag(aln, opts, &tag)) continue;
 
-    chr_stream_emit(&chr_stream, &tag);
-    const double weight = tag.half_weight ? 0.5 : 1.0;
+    // A collapsed record is emitted once per read it stands for, so the output is
+    // exactly what the uncollapsed reads would have given.
+    const uint64_t copies = opts->collapsed ? collapsed_count(aln) : 1;
+    for (uint64_t c = 0; c < copies; c++) chr_stream_emit(&chr_stream, &tag);
+    const double weight = (tag.half_weight ? 0.5 : 1.0) * (double) copies;
     global_len_sum += tag.len * weight;
     global_weight += weight;
-    global_len_n   += 1;
+    global_len_n   += (int64_t) copies;
   }
   if (ret < -1) quit("Alignment input is truncated or unreadable; output is incomplete.");
 

@@ -436,6 +436,33 @@ def assert_aln_summary(outdir: str) -> None:
         fail("ReadsSeen != Unmapped + PrimaryMapped")
     ok("counts partition the reads")
 
+    # Collapsed reads: each record counts as the reads its name says, so the summary must
+    # match the same reads written out one by one, read for read.
+    def summary(path):
+        with open(path) as fh:
+            return {tuple(l.split("\t")[:-1]): l.rstrip("\n").split("\t")[-1]
+                    for l in fh if not l.startswith(("UnmappedSampled", "BelowMapqSampled"))}
+    collapsed = summary(os.path.join(outdir, "collapsed", "aln.raw.txt"))
+    expanded = summary(os.path.join(outdir, "expanded", "aln.raw.txt"))
+    if collapsed != expanded:
+        diff = {k: (expanded.get(k), collapsed.get(k)) for k in set(collapsed) | set(expanded)
+                if collapsed.get(k) != expanded.get(k)}
+        fail(f"collapsed counts differ from the expanded reads (expanded, collapsed): {diff}")
+    if collapsed[("Records",)] == "15":
+        fail("collapsed counts were not weighted")
+    with open(os.path.join(FIXTURES, "aln_summary.sam"), "rb") as fh:
+        n_records = sum(1 for l in fh if not l.startswith(b"@"))
+    if collapsed[("Records",)] != str(n_records * (n_records + 1) // 2):
+        fail(f"collapsed Records is {collapsed[('Records',)]}, not the sum of the counts")
+    # Records without qualities still give valid FASTQ samples
+    for name in ("unmapped", "belowmapq"):
+        with gzip.open(os.path.join(outdir, "collapsed", f"{name}.sample.fastq.gz"), "rt") as fh:
+            lines = fh.read().splitlines()
+        recs = [lines[i:i + 4] for i in range(0, len(lines), 4)]
+        if not recs or any(len(r[1]) != len(r[3]) or r[3] == "*" for r in recs):
+            fail(f"the collapsed {name} sample is not valid FASTQ")
+    ok("collapsed records count as the reads in their names, matching the expanded reads")
+
     if mapq_hist != ALN_SUMMARY_MAPQ:
         fail(f"MAPQ histogram is {mapq_hist}, expected {ALN_SUMMARY_MAPQ}")
     ok("MAPQ histogram matches")

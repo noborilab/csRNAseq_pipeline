@@ -101,6 +101,27 @@ properties:
         description: >
           Read aligner. bwa-aln is recommended and the only one fully tested;
           the others are implemented but not yet validated.
+      collapse_reads:
+        type: boolean
+        default: True
+        description: >
+          Align each distinct read sequence once, with bwa-aln or bwa-mem: the trimmed
+          reads are collapsed by bfqutils collapse into one record per sequence, named
+          with its number of reads, and bam2td counts each alignment that many times.
+          bwa ignores base qualities and places identical sequences identically, so the
+          tag directories are the same as without collapsing, for a fraction of the
+          alignment time. The other aligners score with base qualities or report their
+          own read totals and always align every read. A kept BAM then holds one record
+          per distinct sequence.
+      collapse_memory_mb:
+        type: integer
+        minimum: 64
+        default: 2048
+        description: >
+          Memory for each library's table of distinct sequences, in MB. When a library
+          has more distinct sequences than fit, those counted so far are written out and
+          counting starts again, so some sequences are aligned more than once; the
+          counts, and so the results, are unaffected.
       keep_trimmed_fastq:
         type: boolean
         default: True

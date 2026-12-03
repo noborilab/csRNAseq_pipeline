@@ -12,8 +12,9 @@ not run.
 |------|------|
 | `build_index` | Build the aligner index from `genome_fasta` when none is found at `genome_index`. |
 | `trim` | Adapter trimming and length truncation, with bfqutils. |
-| `align` | Alignment with bwa-aln, bwa-mem, STAR, bowtie2 or hisat2, then MAPQ and length filtering. The unfiltered alignment is counted on the way past into `qc/align/{sample}.aln.raw.txt`. |
-| `make_tagdir` | Tag directory from the BAM, with bam2td. |
+| `collapse_reads` | With bwa and `program / collapse_reads` (the default), identical trimmed reads collapsed into one record per sequence, named with its number of reads, with bfqutils. |
+| `align` | Alignment with bwa-aln, bwa-mem, STAR, bowtie2 or hisat2 (of the collapsed reads with bwa, unless `collapse_reads` is off), then MAPQ and length filtering. The unfiltered alignment is counted on the way past into `qc/align/{sample}.aln.raw.txt`. |
+| `make_tagdir` | Tag directory from the BAM, with bam2td, counting each alignment of a collapsed read as the reads it stands for. |
 | `find_tss_initial` | Per-library TSS calling with csrnatss (or HOMER), using the paired input library as background. Runs on input libraries too, whose calls are used for QC and small-RNA masking. |
 | `make_raw_bedgraph`, `raw_bw` | Strand-separated raw 5′-end bedGraphs, streamed from the tag directory by `workflow/scripts/tags_to_bedgraph.sh` into `intermediate_dir`, and the raw bigWigs made from them. |
 | `gather_stats` | Read counts, organellar counts, read-length summary and tag frequencies from the tag directories, plus the alignment loss from the per-library summaries. |
@@ -30,7 +31,7 @@ not run.
 | `qc_five_prime`, `qc_complexity` | Per-library 5′-end precision and library complexity, for the final QC table. |
 | `qc_final_tss` | The final QC table, re-derived from `tss.final.bed` rather than copied from the initial one. |
 | `generate_normalized_bw` | Raw bedGraphs scaled by the TMMwsp-adjusted library sizes of retained TSSs, with input-called regions optionally masked. |
-| `qc_plots` | QC plots across libraries and per csRNA library, as PNGs (browsable through `qc/plots/index.html`) and as PDFs. |
+| `qc_plots_library`, `qc_plots` | QC plots for each called csRNA library, one job per library, then the plots across libraries and the page to browse them all (`qc/plots/index.html`), as PNGs and as PDFs. |
 | `tss_regions` | Groups the final TSSs into TSS regions (chained on summits, split by gene and class with annotation, and capped in width), summing each region's counts from its TSSs. |
 | `install_tssutils`, `tss_shape`, `tss_region_shape`, `annotate_tss_sites`, `annotate_tss` | With `annotation / enable` and a GTF, installs the vendored tssUtils, measures the shape of each final TSS and each TSS region in every library with `csrnatss shape`, annotates the final TSSs with tssUtils (before the regions, which the gene and class splits build from), and then the TSS regions. |
 | `results_readme` | The guide to the results folder, `results/README.md`. |

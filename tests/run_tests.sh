@@ -100,6 +100,7 @@ run_validate() {
         gather_stats merge_initial_tss
         quantify_initial_cs_tss quantify_initial_in_tss qc_initial_tss
         tss_summits collect_consensus_tss quantify_final_tss tss_regions qc_plots
+        qc_plots_library collapse_reads
         tss_size_composition_library tss_size_composition
         normalize_tss_quantification run_info
         quantify_final_in_tss qc_final_tss generate_normalized_bw

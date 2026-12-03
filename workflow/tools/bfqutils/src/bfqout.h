@@ -120,6 +120,21 @@ static inline void bfq_out_fastq(bfq_out_t *o,
     o->l += n;
 }
 
+/* Write ">name\nseq\n". */
+static inline void bfq_out_fasta(bfq_out_t *o,
+    const char *name, const size_t name_l,
+    const char *seq, const size_t seq_l) {
+    const size_t n = name_l + seq_l + 3;
+    bfq_out_reserve(o, n);
+    char *p = o->buf + o->l;
+    *p++ = '>';
+    p = bfq_out_put(p, name, name_l);
+    *p++ = '\n';
+    p = bfq_out_put(p, seq, seq_l);
+    *p++ = '\n';
+    o->l += n;
+}
+
 /* Flush and free. The FILE is flushed but not closed. */
 static void bfq_out_close(bfq_out_t *o) {
     if (o == NULL) return;

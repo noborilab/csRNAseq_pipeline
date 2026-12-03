@@ -1,3 +1,14 @@
+CHANGES IN VERSION 1.6.0 (2026-12-03)
+--------------------------------------
+
+* New subcommand `collapse`, which collapses identical read sequences into one
+  FASTA record each, named <n>_x<count>, for aligning a highly repetitive
+  library (small RNAs, for instance) one distinct sequence at a time. The
+  table of sequences is capped in memory (-m, 4096 MB by default); when it
+  fills, the sequences counted so far are written out and counting starts
+  again, so the counts always add up even when the collapsing is incomplete.
+  About 7 million reads per second on a repetitive simulated library.
+
 CHANGES IN VERSION 1.5.0 (2026-11-30)
 --------------------------------------
 

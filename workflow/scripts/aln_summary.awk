@@ -37,6 +37,12 @@
 #                unmapped one on purpose: the two classes have opposite implications, and
 #                mixing them would throw away the distinction the counts exist to draw.
 #   belowmapq_n  how many of those to keep
+#   collapsed    1 when the reads were collapsed before alignment (rule collapse_reads):
+#                each record then stands for the number of reads at the end of its name
+#                (<n>_x<count>), and every count below is weighted by it, so the summary
+#                is in reads either way. The FASTQ samples hold distinct sequences, with
+#                their counts in the names, and a placeholder quality, since collapsed
+#                reads have none.
 
 function bits_any(flag, mask,   b) {
     # true when flag and mask share a set bit, i.e. samtools -F would drop the record
@@ -96,6 +102,21 @@ function reverse_str(str,   i, out) {
     return out
 }
 
+function weight(name) {
+    # the read count of a collapsed record, from the _x<count> ending its name
+    if (match(name, /_x[0-9]+$/) && substr(name, RSTART + 2) + 0 > 0)
+        return substr(name, RSTART + 2) + 0
+    printf "aln_summary.awk: read %s has no _x<count>, which collapsed=1 needs\n", name > "/dev/stderr"
+    bad = 1
+    exit 2
+}
+
+function quals(seq, qual) {
+    # collapsed reads come out of bwa with no qualities (*); a FASTQ sample needs some
+    if (qual != "*") return qual
+    return substr(fill, 1, length(seq))
+}
+
 function last_field(s,   n, part) {
     # STAR's log is "  Number of input reads |\t12345"
     n = split(s, part, "\t")
@@ -114,6 +135,9 @@ BEGIN {
     else unmapped_n = 0
     if (belowmapq_n > 0 && belowmapq_fq != "") bmq_cmd = "gzip -c > \"" belowmapq_fq "\""
     else belowmapq_n = 0
+    collapsed += 0
+    fill = "IIIIIIIIII"
+    while (length(fill) < 1024) fill = fill fill
     split("A T C G G C T A N N a t c g g c t a n n", pair, " ")
     for (i = 1; i < 20; i += 2) comp[pair[i]] = pair[i + 1]
 }
@@ -122,41 +146,42 @@ BEGIN {
 
 {
     print
-    records++
+    w = collapsed ? weight($1) : 1
+    records += w
     flag = $2 + 0
     if (int(flag / 4) % 2) {
-        unmapped++
+        unmapped += w
         if (sampled < unmapped_n) {
-            print "@" $1 "\n" $10 "\n+\n" $11 | fq_cmd
+            print "@" $1 "\n" $10 "\n+\n" quals($10, $11) | fq_cmd
             sampled++
         }
         next
     }
-    if (int(flag / 256) % 2)  { secondary++;     next }
-    if (int(flag / 2048) % 2) { supplementary++; next }
+    if (int(flag / 256) % 2)  { secondary += w;     next }
+    if (int(flag / 2048) % 2) { supplementary += w; next }
 
     # One primary record per read from here on, so these counts are reads, not alignments,
     # and they partition: PrimaryMapped = BelowMapq + FailedOtherFilters + Passed.
-    primary++
+    primary += w
     q = $5 + 0
-    mapq_hist[q]++
+    mapq_hist[q] += w
     if (q < mapq) {
-        below_mapq++
+        below_mapq += w
         if (bmq_sampled < belowmapq_n) {
             if (int(flag / 16) % 2)
-                print "@" $1 "\n" revcomp($10) "\n+\n" reverse_str($11) | bmq_cmd
+                print "@" $1 "\n" revcomp($10) "\n+\n" reverse_str(quals($10, $11)) | bmq_cmd
             else
-                print "@" $1 "\n" $10 "\n+\n" $11 | bmq_cmd
+                print "@" $1 "\n" $10 "\n+\n" quals($10, $11) | bmq_cmd
             bmq_sampled++
         }
         next
     }
-    if (excl > 0 && bits_any(flag, excl))  { filtered++;   next }
-    if (incl > 0 && !bits_all(flag, incl)) { filtered++;   next }
-    if (minlen > 0 && ref_len($6) < minlen) { filtered++;  next }
+    if (excl > 0 && bits_any(flag, excl))  { filtered += w;   next }
+    if (incl > 0 && !bits_all(flag, incl)) { filtered += w;   next }
+    if (minlen > 0 && ref_len($6) < minlen) { filtered += w;  next }
     nm = mismatches()
-    if (nm < 0 || nm > maxmm)              { filtered++;   next }
-    passed++
+    if (nm < 0 || nm > maxmm)              { filtered += w;   next }
+    passed += w
 }
 
 END {

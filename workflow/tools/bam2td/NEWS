@@ -1,3 +1,12 @@
+CHANGES IN VERSION 0.4.0 (2026-12-03)
+-------------------------------------
+
+* New option -collapsed for alignments of reads that were collapsed to one
+  record per distinct sequence before alignment, with the number of reads in
+  the name (<anything>_x<count>). Each alignment then counts that many times,
+  so the tag directory is the one the uncollapsed reads would have given; a
+  name without the suffix is an error.
+
 CHANGES IN VERSION 0.3.1 (2026-11-30)
 -------------------------------------
 
