@@ -175,8 +175,8 @@ since their calls are there to find the small RNAs the filters would remove.)
 
 `sensitive: true` adds csrnatss's sensitive tier: clusters found again without the local
 background filter (`-L 0`), kept when most of their reads start on a pyrimidine-purine
-initiator, and reported next to the core clusters with a `Tier` column. On Arabidopsis
-shoot libraries it found about a fifth more reproducible TSS loci and some 8,000 new loci
+initiator, and reported next to the core clusters with a `Tier` column. On our test
+libraries it found about a fifth more reproducible TSS loci and some 8,000 new loci
 per library, two thirds of which reproduced in the other replicate. Because these
 reproduce less often than core calls, with `filtering / tss_merge: summit` a consensus TSS
 supported only by sensitive calls needs `filtering / tss_sensitive_min_reps` (2)
@@ -276,7 +276,7 @@ sites whenever their windows overlap, and the regions are then padded to 150 bp 
 shifted apart.
 
 The default distance of 25 bp comes from replicate summits of the same TSS, which on
-Arabidopsis shoot libraries fall on the same base three times in four and within 25 bp
+our test libraries fall on the same base three times in four and within 25 bp
 nine times in ten. On those libraries, with HOMER's calls and `tss_min_reps: 1`, the two
 methods compared as follows:
 
@@ -320,7 +320,7 @@ its calls were. (Before, `tss_region_gap` measured between window edges, so its 
 reached summits about 250 bp apart for 150 bp windows and further for broad ones; a config
 that still sets it stops with a message, since an old 100 would now chain far less.) The
 default of 250 bp groups like the old default, and the cap and the splits then keep each
-region to one promoter. On Arabidopsis shoot libraries, the 102,282 final TSSs of a
+region to one promoter. On our test libraries, the 102,282 final TSSs of a
 csrnatss run with `sensitive: true` formed regions as follows (with each TSS's strongest
 position standing in for its summit):
 

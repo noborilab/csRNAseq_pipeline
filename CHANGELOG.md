@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (both on) start a new region where the gene of the nearest feature, or the TSS class,
     changes, so that no region joins two genes.
 
-  On Arabidopsis shoot libraries the defaults left no region wider than 750 bp (there
+  On our test libraries the defaults left no region wider than 750 bp (there
   were 54 over 1 kb, up to 1.8 kb) and none joining two genes (there were 1,001), while
   splitting about as many promoters as before (11.1% of multi-TSS promoters, against
   10.7%).
@@ -172,7 +172,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (100 bp) into `tss.regions.bed`, with members and summed counts.
 - Optional annotation of the final TSSs (`annotation/enable`, needs the GTF): TSS classes,
   nearest features and bidirectional regions from the vendored tssUtils (v0.2.2), thick
-  BEDs and shape tables from `csrnatss shape`. Matches the shoot project's own
+  BEDs and shape tables from `csrnatss shape`. Matches the original
   annotation script.
 - Optional `input_control` sample-table column: `matched` (default), `none` (call
   without `-i`) or `skip_calling` (quantify without calling or influencing filters,

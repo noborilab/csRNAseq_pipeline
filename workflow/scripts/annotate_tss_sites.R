@@ -9,8 +9,8 @@ suppressWarnings(suppressMessages(suppressPackageStartupMessages({
   library(rtracklayer)
 })))
 
-# The class and nearest feature of each final TSS (tssUtils annotateTSS), as the shoot
-# project's run_annotation.R made them, plus the gene of that feature. This runs before
+# The class and nearest feature of each final TSS (tssUtils annotateTSS), as the original
+# run_annotation.R made them, plus the gene of that feature. This runs before
 # the TSS regions are built, since the gene and class splits (filtering /
 # tss_region_split_genes, tss_region_split_classes) read it. The prepared reference is
 # saved for rule annotate_tss, which annotates the regions against the same one.

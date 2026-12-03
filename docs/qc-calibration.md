@@ -2,10 +2,9 @@
 
 While optimizing csRNA-seq, we tested various protocol parameters (enzyme treatments, size
 selections and amounts of starting RNA) in Arabidopsis, in biological replicates and each
-library with a matched input, and sequenced libraries from the shoots of wild-type plants
-and of two exosome-deficient mutants, which are impaired in RNA decay and so carry more
-unstable transcription. Knowing which libraries had worked, and what the failed ones
-looked like, we used them to set the pipeline's QC cutoffs and its TSS-calling thresholds.
+library with a matched input, and sequenced a second set of test libraries, some from
+mutants impaired in RNA decay, which carry more unstable transcription. Knowing which
+libraries had worked, and what the failed ones looked like, we used them to set the pipeline's QC cutoffs and its TSS-calling thresholds.
 This page explains what we learned, so you can judge whether the defaults suit your own
 libraries.
 
@@ -52,7 +51,7 @@ Two measurements we expected to help did not separate them:
   separate annotated TSSs from exons, overlapped too (-0.25 to 1.9 for sound libraries,
   -0.68 to 0.14 for failed ones). It depends on the input library and on the biology as
   much as on the csRNA library: it ranged from 1.0 to 1.9 among sound libraries of the
-  protocol tests but from -0.25 to 0.74 among the shoot libraries, was lowest in the decay
+  protocol tests but from -0.25 to 0.74 among the second set, was lowest in the decay
   mutants, and differed by 0.5 between two replicates of one sample. A threshold below 0
   still deserves a look, since the caller then accepts calls with less signal than their
   input, so it raises a WARN rather than a FAIL.
@@ -70,8 +69,8 @@ learned threshold, it flags:
 
 ## TSS-calling thresholds
 
-The shoot libraries also set the defaults of csrnatss, the pipeline's TSS caller, and of
-the consensus:
+The second set of test libraries also set the defaults of csrnatss, the pipeline's TSS
+caller, and of the consensus:
 
 - csrnatss drops clusters whose median read length is 24 nt or less, the size of the
   small RNAs that made up the failed libraries and most input-library calls, and spikes:

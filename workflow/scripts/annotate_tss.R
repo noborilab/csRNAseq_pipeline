@@ -9,7 +9,7 @@ suppressWarnings(suppressMessages(suppressPackageStartupMessages({
   library(rtracklayer)
 })))
 
-# Annotation of the final TSS set with tssUtils, as the shoot project's run_annotation.R
+# Annotation of the final TSS set with tssUtils, as the original run_annotation.R
 # did it. Each TSS's class, nearest feature and gene come from rule annotate_tss_sites
 # (which runs before the TSS regions, since the gene and class splits need them), and are
 # written here with the region of each TSS and the CPM of every library. The TSS regions
