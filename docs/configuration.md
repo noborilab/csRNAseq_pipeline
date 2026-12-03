@@ -445,7 +445,7 @@ Set by `qc / min_pct_nuclear`, `min_s_depletion`, `max_pretrna_pct`, `min_cs_fri
 
 Each csRNA library is `Ok`, `WARN` or `FAIL`. FAIL marks a technical failure and is the
 only status that acts on anything (through `filtering / exclude_failed_from_consensus`).
-Its thresholds are those that separated failed Arabidopsis libraries from sound ones, each
+Its thresholds are those that separated failed test libraries from sound ones, each
 with a wide margin:
 
 | threshold | FAIL when | sound | failed |

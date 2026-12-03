@@ -138,7 +138,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The schema default for `program/hisat2/extra_params` now matches the example config,
   `--very-sensitive --no-spliced-alignment --no-softclip`; it was `--very-sensitive`,
   which allowed soft-clipped read starts and so shifted 5′ ends.
-- New QC status rules, calibrated on two Arabidopsis projects with known collapsed and sound
+- New QC status rules, calibrated on two sets of test libraries with known collapsed and sound
   libraries. FAIL now means nuclear share below 75 (`qc/min_pct_nuclear`), small-RNA
   depletion below 3 against the matched input (`qc/min_s_depletion`) or pre-tRNA reads
   above 1% (`qc/max_pretrna_pct`); `qc/min_cs_frip` defaults to 0 (off). A new `WARN`
