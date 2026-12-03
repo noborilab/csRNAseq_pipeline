@@ -33,6 +33,16 @@ ver() {
     printf 'host            %s\n' "$(hostname)"
     printf 'snakemake       %s\n' "${SNAKEMAKE_VERSION:-unknown}"
 
+    # The size of the TSS set, which belongs to the run rather than to any one library.
+    # A signal-only run has none.
+    if [[ -n "${TSS_FINAL:-}" && -f "$TSS_FINAL" && -f "${TSS_CONSENSUS:-}" ]]; then
+        n_consensus=$(grep -cvE '^(#|track|browser)' "$TSS_CONSENSUS")
+        n_final=$(grep -cvE '^(#|track|browser)' "$TSS_FINAL")
+        printf '\nconsensus TSSs  %s\n' "$n_consensus"
+        printf 'final TSSs      %s\n' "$n_final"
+        printf 'filtered TSSs   %s\n' "$((n_consensus - n_final))"
+    fi
+
     printf '\nsample table    %s\n' "$SAMPLE_TABLE"
     if [[ -f "$SAMPLE_TABLE" ]]; then
         printf 'sample table sha256  %s\n' \

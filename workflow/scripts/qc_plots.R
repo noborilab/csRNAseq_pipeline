@@ -107,7 +107,7 @@ thresholds <- c(csFRiP = p[["min_cs_frip"]], PctNuclear = p[["min_pct_nuclear"]]
 thresholds <- thresholds[!vapply(thresholds, is.null, logical(1))]
 if ("csFRiP" %in% names(thresholds) && as.numeric(thresholds[["csFRiP"]]) <= 0) thresholds <- thresholds[names(thresholds) != "csFRiP"]
 metrics <- c("TotalReads", "PctNuclear", "csFRiP", "csEnrichment", "sDepletion",
-             "Log2FoldThreshold", "NFinalTSS", "FinalTSSDetected", "MinReplCorrSpearman",
+             "Log2FoldThreshold", "FinalTSSDetected", "MinReplCorrSpearman",
              "MedianReadLength", "Freq1A", "StrandBalance", "TSSSaturation", "TSSChao1",
              "miRNAPct", "PretRNAPct", "snRNA5pPct", "tRNA5pPct", "PhosEfficiency")
 present <- if (is.null(qc)) character() else

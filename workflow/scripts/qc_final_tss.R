@@ -95,8 +95,7 @@ stats_cs[["csFRiP"]]    <- stats_cs[["csRiP"]]    / stats_cs[["NuclearReads"]]
 stats_in[["csFRiP"]]    <- stats_in[["csRiP"]]    / stats_in[["NuclearReads"]]
 stats_in_cs[["csFRiP"]] <- stats_in_cs[["csRiP"]] / stats_in_cs[["NuclearReads"]]
 
-stats_cs[["csRNACappedPct"]] <- 100 * stats_cs[["csFRiP"]]
-stats_cs[["csEnrichment"]]   <- stats_cs[["csFRiP"]] / stats_in_cs[["csFRiP"]]
+stats_cs[["csEnrichment"]] <- stats_cs[["csFRiP"]] / stats_in_cs[["csFRiP"]]
 
 # ── Metrics re-derived from the input TSS set ────────────────────────────────
 # (input TSSs are unaffected by the CPM filter, but we re-derive here from
@@ -118,28 +117,20 @@ stats_cs[["FinalTSSDetected"]] <- colMeans(quant_cs_m > 0)[stats_cs[["Sample"]]]
 stats_in[["FinalTSSDetected"]] <- colMeans(quant_in_m > 0)[stats_in[["Sample"]]]
 
 # ── TSS filter summary ───────────────────────────────────────────────────────
+# For the log only: the counts describe the run rather than a library, so run_info.txt
+# records them instead of every row of the tables.
 
-tss_final     <- import(trimws(snakemake@input[["tss_final"]]))
-tss_consensus <- import(trimws(snakemake@input[["tss_consensus"]]))
-n_final     <- length(tss_final)
-n_consensus <- length(tss_consensus)
-stats_cs[["NConsensusTSS"]] <- n_consensus
-stats_cs[["NFinalTSS"]]     <- n_final
-stats_cs[["NFilteredTSS"]]  <- n_consensus - n_final
-# rep_len, because a run with no input libraries has a zero-row stats_in and R will not
-# recycle a single value into no rows.
-stats_in[["NConsensusTSS"]] <- rep_len(n_consensus, nrow(stats_in))
-stats_in[["NFinalTSS"]]     <- rep_len(n_final, nrow(stats_in))
-stats_in[["NFilteredTSS"]]  <- rep_len(n_consensus - n_final, nrow(stats_in))
+n_final     <- length(import(trimws(snakemake@input[["tss_final"]])))
+n_consensus <- length(import(trimws(snakemake@input[["tss_consensus"]])))
 
 # ── Replicate correlation on final TSS counts ────────────────────────────────
 
-stats_cs[["group"]] <- gsub("_csrna[0-9]+$", "", stats_cs[["Sample"]])
+stats_cs[["Group"]] <- gsub("_csrna[0-9]+$", "", stats_cs[["Sample"]])
 # Replicates are correlated within their sample_name group, except that skip_calling
 # libraries form a group of their own, so they cannot move a called library's
 # MinReplCorr. They are still correlated with each other.
 skip_calling <- unname(cs_control[stats_cs[["Sample"]]] == "skip_calling")
-corr_group <- ifelse(skip_calling, paste0(stats_cs[["group"]], ":skip_calling"), stats_cs[["group"]])
+corr_group <- ifelse(skip_calling, paste0(stats_cs[["Group"]], ":skip_calling"), stats_cs[["Group"]])
 stats_cs[["MinReplCorrSpearman"]] <- NA_real_
 stats_cs[["MinReplCorrPearson"]]  <- NA_real_
 repl_cor_long <- list()
@@ -282,8 +273,9 @@ stats_cs[["StatusReason"]] <- status[["StatusReason"]]
 stats_cs[["Warnings"]] <- status[["Warnings"]]
 stats_cs[["InputControl"]] <- unname(cs_control[stats_cs[["Sample"]]])
 
-readr::write_tsv(stats_cs, snakemake@output[["qc_cs"]])
-readr::write_tsv(stats_in, snakemake@output[["qc_in"]])
+source(file.path(snakemake@scriptdir, "qc_table.R"))
+readr::write_tsv(qc_table(stats_cs), snakemake@output[["qc_cs"]])
+readr::write_tsv(qc_table(stats_in), snakemake@output[["qc_in"]])
 
 cat("Final TSS set: ", n_final, " of ", n_consensus,
     " consensus TSSs retained (", n_consensus - n_final, " filtered)\n", sep = "")

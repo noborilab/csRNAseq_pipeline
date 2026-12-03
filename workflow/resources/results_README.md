@@ -3,9 +3,9 @@
 Written by [csRNAseq_pipeline](https://github.com/noborilab/csRNAseq_pipeline) v@VERSION@,
 which finds transcription start sites (TSSs) in capped small RNA sequencing (csRNA-seq)
 libraries and quantifies them across libraries. `run_info.txt` records the software,
-references and configuration of the run, and the pipeline's documentation describes every
-file in more detail. (Note that a library's name is its sample name, then `csrna` or
-`input`, then its replicate.)
+references and configuration of the run and the size of its TSS set, and the pipeline's
+documentation describes every file in more detail. (Note that a library's name is its
+sample name, then `csrna` or `input`, then its replicate.)
 
 ## Where to start
 

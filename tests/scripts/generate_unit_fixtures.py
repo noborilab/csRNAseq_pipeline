@@ -32,12 +32,12 @@ PAIRED_IN_IDS = ["condA_input1", "condA_input2", "condA_input1"]
 # Column order matches workflow/scripts/gather_stats.sh:
 #   Sample  RawReads  TrimmedReads  AlignedReads  BelowMapqReads  FilteredOutReads
 #   TotalReads  P20ReadLength  MedianReadLength  P80ReadLength  ModeReadLength
-#   ModeReadFraction  OrganelleReads  Freq1A  PosReads  NegReads
+#   ModeReadPct  OrganelleReads  Freq1A  PosReads  NegReads
 # The three alignment columns are chosen so that they account for the whole loss:
 # AlignedReads - BelowMapqReads - FilteredOutReads == TotalReads, and
 # TrimmedReads >= AlignedReads.
 # The csRNA rows carry a flatter length distribution than the input rows, a lower
-# ModeReadFraction on a wider spread, which is the shape difference these columns exist
+# ModeReadPct on a wider spread, which is the shape difference these columns exist
 # to show.
 STATS_CS = [
     ("condA_csrna1", 550, 510, 505, 3, 2, 500, 25, 32, 42, 31, 6.10, 0, 0.80, 400, 100),
@@ -53,7 +53,7 @@ def write_stats(path, rows):
     with open(path, "w") as fh:
         fh.write("Sample\tRawReads\tTrimmedReads\tAlignedReads\tBelowMapqReads"
                  "\tFilteredOutReads\tTotalReads\tP20ReadLength\tMedianReadLength"
-                 "\tP80ReadLength\tModeReadLength\tModeReadFraction"
+                 "\tP80ReadLength\tModeReadLength\tModeReadPct"
                  "\tOrganelleReads\tFreq1A\tPosReads\tNegReads\n")
         for r in rows:
             fh.write("\t".join(str(x) for x in r) + "\n")

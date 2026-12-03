@@ -29,7 +29,7 @@ stats_in <- read.table(trimws(STATS_IN), header=TRUE, sep="\t", na.strings=c("",
 # (via the input_name column in the sample sheet).
 # A library run without an input (input_control none or skip_calling) is paired with "NA",
 # which becomes a real NA here. Its row of stats_in_cs is then all NA, so every
-# input-derived column (InputCappedPct, csEnrichment, sDepletion, PhosEfficiency,
+# input-derived column (csEnrichment, sDepletion, PhosEfficiency,
 # miRNADepletion) comes out NA for it without any further special-casing.
 cs_ids <- strsplit(snakemake@params[["cs_ids"]], " ", fixed = TRUE)[[1]]
 paired_in_ids <- strsplit(snakemake@params[["paired_in_ids"]], " ", fixed = TRUE)[[1]]
@@ -46,14 +46,14 @@ m <- cs_to_in[stats_cs[['Sample']]]
 stats_in_cs <- stats_in[match(m, stats_in[['Sample']]), ]
 matched <- unname(cs_control[stats_cs[['Sample']]] == "matched")
 
-# group: csRNA sample_name group (for replicate correlation grouping).
+# Group: csRNA sample_name group (for replicate correlation grouping).
 # Replicates of the same condition share sample_name, so strip the type+rep suffix.
-stats_cs[['group']] <- gsub("_csrna[0-9]+$", "", stats_cs[['Sample']])
+stats_cs[['Group']] <- gsub("_csrna[0-9]+$", "", stats_cs[['Sample']])
 # Replicates are correlated within their sample_name group, except that skip_calling
 # libraries form a group of their own, so they cannot move a called library's
 # MinReplCorr. They are still correlated with each other.
 skip_calling <- unname(cs_control[stats_cs[['Sample']]] == 'skip_calling')
-corr_group <- ifelse(skip_calling, paste0(stats_cs[['group']], ':skip_calling'), stats_cs[['group']])
+corr_group <- ifelse(skip_calling, paste0(stats_cs[['Group']], ':skip_calling'), stats_cs[['Group']])
 
 quant_csTSS_csRNA <- suppressWarnings(suppressMessages(readr::read_tsv(trimws(QUANT_csTSS_csRNA))))
 quant_csTSS_input <- suppressWarnings(suppressMessages(readr::read_tsv(trimws(QUANT_csTSS_input))))
@@ -105,8 +105,6 @@ stats_in[['sFRiP']] <- stats_in[['sRiP']] / stats_in[['NuclearReads']]
 stats_in_cs[['csFRiP']] <- stats_in_cs[['csRiP']] / stats_in_cs[['NuclearReads']]
 stats_in_cs[['sFRiP']] <- stats_in_cs[['sRiP']] / stats_in_cs[['NuclearReads']]
 
-stats_cs[['csRNACappedPct']] <- 100 * stats_cs[['csFRiP']]
-stats_cs[['InputCappedPct']] <- 100 * stats_in_cs[['csFRiP']]
 stats_cs[['csEnrichment']] <- stats_cs[['csFRiP']] / stats_in_cs[['csFRiP']]
 stats_cs[['sDepletion']] <- 1 / (stats_cs[['sFRiP']] / stats_in_cs[['sFRiP']])
 
@@ -227,8 +225,9 @@ stats_cs[['StatusReason']] <- status[['StatusReason']]
 stats_cs[['Warnings']] <- status[['Warnings']]
 stats_cs[['InputControl']] <- unname(cs_control[stats_cs[['Sample']]])
 
-readr::write_tsv(stats_cs, OUT_CS)
-readr::write_tsv(stats_in, OUT_IN)
+source(file.path(snakemake@scriptdir, "qc_table.R"))
+readr::write_tsv(qc_table(stats_cs), OUT_CS)
+readr::write_tsv(qc_table(stats_in), OUT_IN)
 
 cat('Printing summary stats:\n')
 print(cbind(stats_cs[, c('Sample', 'Status', 'StatusReason', 'Warnings', 'PctNuclear', 'csFRiP', 'sDepletion', 'Log2FoldThreshold')], csFRiP_in = stats_in_cs[['csFRiP']]))

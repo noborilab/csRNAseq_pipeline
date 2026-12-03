@@ -1276,6 +1276,7 @@ rule qc_initial_tss:
         ),
         # Sourced by the script, so Snakemake would not otherwise see it change.
         status_code=str(Path(workflow.current_basedir) / "scripts" / "qc_status.R"),
+        table_code=str(Path(workflow.current_basedir) / "scripts" / "qc_table.R"),
     output:
         qc_cs=QC_DIR + "/qc_initial_cs.txt",
         qc_in=QC_DIR + "/qc_initial_in.txt",
@@ -1819,6 +1820,9 @@ rule run_info:
         resolved_config=dict(config),
         bfqutils=tool_cmd("bfqutils"),
         bam2td=tool_cmd("bam2td"),
+        # Counted here rather than repeated on every row of the QC tables
+        tss_consensus=CONSENSUS_DIR + "/tss.consensus.bed" if CALLING else "",
+        tss_final=OUTPUT_DIR + "/tss.final.bed" if CALLING else "",
     run:
         import json
         import tempfile
@@ -1830,6 +1834,7 @@ rule run_info:
             "BFQUTILS={params.bfqutils:q} BAM2TD={params.bam2td:q} "
             "PIPELINE_VERSION={params.version:q} REPO_DIR={params.repo:q} "
             "SAMPLE_TABLE={params.sample_table:q} SNAKEMAKE_VERSION={params.snakemake_version:q} "
+            "TSS_CONSENSUS={params.tss_consensus:q} TSS_FINAL={params.tss_final:q} "
             "CONFIG_DUMP=" + dump + " OUT={output:q} "
             "bash " + workflow.basedir + "/scripts/write_run_info.sh"
         )
@@ -1904,6 +1909,7 @@ rule qc_final_tss:
             for s in sampletab["id"][sampletab["sample_type"] == "csrna"]
         ),
         status_code=str(Path(workflow.current_basedir) / "scripts" / "qc_status.R"),
+        table_code=str(Path(workflow.current_basedir) / "scripts" / "qc_table.R"),
     output:
         qc_cs=OUTPUT_DIR + "/qc_final_cs.txt",
         qc_in=OUTPUT_DIR + "/qc_final_in.txt",

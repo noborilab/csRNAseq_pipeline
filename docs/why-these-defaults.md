@@ -110,7 +110,7 @@ that works is a csRNA library against its own matched input.
 
 `ModeReadLength` says little on its own, since a healthy csRNA library is nearly flat in
 length and the winning bin flips between replicates of the same condition.
-`ModeReadFraction`, the height of that bin, does separate library types, because a
+`ModeReadPct`, the height of that bin, does separate library types, because a
 library made largely of one processed species concentrates in a few lengths while
 initiation spread over thousands of promoters does not. Nothing sets Status from it,
 both because it is a shape statistic rather than a measurement of purity and because it

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-printf "Sample\tRawReads\tTrimmedReads\tAlignedReads\tBelowMapqReads\tFilteredOutReads\tTotalReads\tP20ReadLength\tMedianReadLength\tP80ReadLength\tModeReadLength\tModeReadFraction\tOrganelleReads\tFreq1A\tPosReads\tNegReads\n" > "$OUT"
+printf "Sample\tRawReads\tTrimmedReads\tAlignedReads\tBelowMapqReads\tFilteredOutReads\tTotalReads\tP20ReadLength\tMedianReadLength\tP80ReadLength\tModeReadLength\tModeReadPct\tOrganelleReads\tFreq1A\tPosReads\tNegReads\n" > "$OUT"
 for i in "$@"; do
     if [[ ! -f "$OUT_PREFIX/$i/tagInfo.txt" ]]; then
         echo "ERROR: tagInfo.txt not found for sample $i (${OUT_PREFIX}/${i}/tagInfo.txt)" >&2
@@ -47,7 +47,7 @@ for i in "$@"; do
     # than everything the trimmer emitted, and the average HOMER prints in that file's
     # header is pulled toward the tail by a handful of long reads.
     #
-    # The median is the stable number, and ModeReadFraction is the informative one.
+    # The median is the stable number, and ModeReadPct is the informative one.
     # ModeReadLength on its own says little: a healthy csRNA library is nearly flat in
     # length, so which bin wins flips between replicates of the same arm on differences
     # of a fraction of a per cent. How tall that bin is does separate. Across the

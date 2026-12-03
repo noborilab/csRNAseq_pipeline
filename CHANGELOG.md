@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **The QC tables are tidier.** In `qc_final_*.txt` and `qc/qc_initial_*.txt`:
+  - the columns now run in the order a library is processed (read flow, composition,
+    signal, complexity, uncapped and processed RNA, replicates, status);
+  - fractional values are rounded to four significant digits, after Status has been
+    decided on the unrounded numbers;
+  - `ModeReadFraction`, which held a percentage, is now `ModeReadPct` (also in
+    `qc/stats_initial_*.txt`), and `group` is now `Group`.
+- The consensus, final and filtered TSS counts moved from every row of the final QC
+  tables (`NConsensusTSS`, `NFinalTSS`, `NFilteredTSS`) to `run_info.txt`.
+
+### Removed
+- `csRNACappedPct` and `InputCappedPct`, which were `csFRiP` and the paired input's
+  `csFRiP` times 100, and `PosReads` and `NegReads`, which the QC tables carried only as
+  the parts of `StrandBalance` and `NuclearReads` (`qc/stats_initial_*.txt` keeps them).
+  Scripts that read any of the removed or renamed columns need updating.
+
 ## [0.20.0] - 2026-12-02
 
 ### Added

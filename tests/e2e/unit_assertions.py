@@ -176,10 +176,11 @@ def check_status(path: str, expect_status: str = None,
     ok(f"{os.path.basename(path)} has Status and StatusReason")
 
     # The enrichment check reads a file per library, so check the column made it across
-    # before checking what it decided.
+    # before checking what it decided. The tables round to four significant digits.
     wrong_threshold = [
         (r["Sample"], r["Log2FoldThreshold"]) for r in rows
-        if abs(float(r["Log2FoldThreshold"]) - QC_FIXTURE_THRESHOLDS[r["Sample"]]) > 1e-9
+        if float(r["Log2FoldThreshold"])
+        != float(f"{QC_FIXTURE_THRESHOLDS[r['Sample']]:.4g}")
     ]
     if wrong_threshold:
         fail(f"{os.path.basename(path)}: Log2FoldThreshold not parsed from the stats "
@@ -241,7 +242,7 @@ def assert_qc_initial(outdir: str, expect_status: str = None,
     # Required columns present in qc_initial_cs.txt
     with open(qc_cs_path) as fh:
         hdr = fh.readline().strip().split("\t")
-    for col in ("csFRiP", "csEnrichment", "TSSDetected", "group", "RawReads", "TrimmedReads",
+    for col in ("csFRiP", "csEnrichment", "TSSDetected", "Group", "RawReads", "TrimmedReads",
                 "AlignedReads", "BelowMapqReads", "FilteredOutReads"):
         if col not in hdr:
             fail(f"qc_initial_cs.txt missing column: {col}")
@@ -271,14 +272,18 @@ def assert_qc_final(outdir: str, expect_status: str = None,
     with open(qc_cs_path) as fh:
         hdr = fh.readline().strip().split("\t")
     for col in (
-        "NConsensusTSS", "NFinalTSS", "NFilteredTSS", "FinalTSSDetected",
-        "csRiP", "sRiP", "csFRiP", "sFRiP", "csRNACappedPct", "csEnrichment", "sDepletion",
-        "group", "RawReads", "TrimmedReads",
-        "AlignedReads", "BelowMapqReads", "FilteredOutReads",
+        "FinalTSSDetected",
+        "csRiP", "sRiP", "csFRiP", "sFRiP", "csEnrichment", "sDepletion",
+        "Group", "RawReads", "TrimmedReads",
+        "AlignedReads", "BelowMapqReads", "FilteredOutReads", "ModeReadPct", "StrandBalance",
     ):
         if col not in hdr:
             fail(f"qc_final_cs.txt missing column: {col}")
-    ok("qc_final_cs.txt has required columns")
+    for col in ("csRNACappedPct", "PosReads", "NegReads", "NConsensusTSS", "NFinalTSS",
+                "NFilteredTSS", "group"):
+        if col in hdr:
+            fail(f"qc_final_cs.txt still carries the dropped column {col}")
+    ok("qc_final_cs.txt has required columns, and none of the dropped ones")
 
     # replicate_correlation.txt must have both Stage values
     with open(cor_path) as fh:
@@ -288,15 +293,16 @@ def assert_qc_final(outdir: str, expect_status: str = None,
         fail(f"replicate_correlation.txt missing Stage values (got: {stages})")
     ok("replicate_correlation.txt has both Initial and Final stages")
 
-    # NFilteredTSS == NConsensusTSS - NFinalTSS for each row
+    # Fractional values are rounded to four significant digits, counts are left whole
     with open(qc_cs_path) as fh:
         for row in csv.DictReader(fh, delimiter="\t"):
-            nc    = int(float(row["NConsensusTSS"]))
-            nf    = int(float(row["NFinalTSS"]))
-            nfilt = int(float(row["NFilteredTSS"]))
-            if nfilt != nc - nf:
-                fail(f"Sample {row['Sample']}: NFilteredTSS({nfilt}) != NConsensusTSS({nc}) - NFinalTSS({nf})")
-    ok("NFilteredTSS == NConsensusTSS - NFinalTSS for all rows")
+            for col in ("csFRiP", "StrandBalance", "PctNuclear"):
+                v = row[col]
+                if v not in ("", "NA") and float(v) != float(f"{float(v):.4g}"):
+                    fail(f"Sample {row['Sample']}: {col}={v} is not rounded to 4 significant digits")
+            if not row["RawReads"].isdigit():
+                fail(f"Sample {row['Sample']}: RawReads={row['RawReads']} is not a whole count")
+    ok("qc_final_cs.txt rounds fractions to 4 significant digits and keeps counts whole")
 
     # 3 csRNA rows, 2 input rows
     n_cs = count_lines(qc_cs_path, skip_header=True)

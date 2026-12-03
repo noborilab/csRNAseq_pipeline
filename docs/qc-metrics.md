@@ -2,8 +2,12 @@
 
 `qc/qc_initial_cs.txt` and `qc/qc_initial_in.txt` carry the columns below, measured
 against the initial merged TSS set. `qc_final_cs.txt` and `qc_final_in.txt` carry the same
-columns plus `FinalTSSDetected`, `NConsensusTSS`, `NFinalTSS` and `NFilteredTSS`, with
-every value re-derived from `tss.final.bed` rather than copied across. Before acting on
+columns with `FinalTSSDetected` in place of `TSSDetected`, and every value re-derived from
+`tss.final.bed` rather than copied across. The columns run in the order a library is
+processed (read flow, read composition, signal, complexity, uncapped and processed RNA,
+replicates, status), and fractional values are rounded to four significant digits after
+Status has been decided on the unrounded ones. The sizes of the TSS set, which belong to
+the run rather than to a library, are in `run_info.txt`. Before acting on
 any of these numbers, please read [Reading these numbers](#reading-these-numbers); the
 QC status and the cutoffs behind it are explained in
 [Where the QC cutoffs and TSS-calling thresholds come from](qc-calibration.md).
@@ -19,7 +23,8 @@ QC status and the cutoffs behind it are explained in
 | `MedianReadLength` | Median length of the reads that reached the tag directory, from the tag directory's length histogram, so it describes the filtered library rather than the trimmer's output. |
 | `P20ReadLength`, `P80ReadLength` | 20th and 80th percentiles of the same histogram, which show the shape of the distribution as well as its centre. They are descriptive rather than diagnostic (see [why-these-defaults.md](why-these-defaults.md#what-the-read-length-columns-can-and-cannot-show)). |
 | `ModeReadLength` | Commonest read length in the same histogram, the shorter length winning a tie. Weak on its own, since a healthy csRNA library is nearly flat in length; a mode far from the median is a prompt to open the histogram. |
-| `ModeReadFraction` | Percentage of reads at `ModeReadLength`, the height of the tallest bin. Of the length columns, this is the one that separates library types cleanly, but it largely restates `PctNuclear` and `csFRiP` and nothing sets Status from it. |
+| `ModeReadPct` | Percentage of reads at `ModeReadLength`, the height of the tallest bin. Of the length columns, this is the one that separates library types cleanly, but it largely restates `PctNuclear` and `csFRiP` and nothing sets Status from it. |
+| `Freq1A` | Share of A among the first bases of the tags (the genomic base at each 5′ end), weighted by tag count. Initiation favours a purine at +1, so csRNA libraries sit well above input ones (about 0.65 to 0.78 against 0.48 to 0.53 for their inputs on one Arabidopsis panel). `NA` when the genome FASTA could not be found. |
 | `TSSDistinctFrag` | Distinct fragments inside the final TSS set, a fragment being a `(position, strand, length)` triple from the tag directory. It depends on sequencing depth, so it serves as the denominator for the two columns below rather than as something to compare across libraries. Organelle chromosomes are excluded, as for `csFRiP`. |
 | `TSSChao1` | Chao1 estimate of fragment-pattern richness from singleton and doubleton counts, under sampling assumptions. It is neither a molecule count nor a substitute for matched-depth validation. |
 | `TSSSaturation` | Good's coverage, `1 - singletons/reads`, the estimated chance that the next read comes from a fragment pattern already seen (not the chance of discovering a new molecule or locus). |
@@ -37,7 +42,7 @@ QC status and the cutoffs behind it are explained in
 | `StrandBalance` | Fraction of retained non-organelle tags on the + strand, around 0.5 in csRNA libraries. Large deviations point to adapter contamination, strand bias in library preparation or pile-ups at a few highly expressed loci. Expect looser bounds in input libraries, where small-RNA biology is genuinely strand-skewed. |
 | `TSSDetected` | Fraction of merged-set TSSs with at least one tag in this library; low values flag undersequenced libraries. |
 | `FinalTSSDetected` | Final tables only. Fraction of `tss.final.bed` TSSs with at least one tag in this library. |
-| `NConsensusTSS`, `NFinalTSS`, `NFilteredTSS` | Final tables only. TSSs in `consensus/tss.consensus.bed`, TSSs kept in `tss.final.bed`, and TSSs the filters dropped. |
+| `Group` | The library's `sample_name`, within which replicates are correlated. csRNA only. |
 | `MinReplCorrSpearman` | Lowest Spearman correlation between this sample's TSS counts and those of any other csRNA replicate with the same `sample_name`; `NA` with a single replicate. Sharp drops (below 0.9, say) flag sample swaps and replicate dropouts. csRNA only. |
 | `MinReplCorrPearson` | The same on log1p-transformed counts. |
 | `Status` | `FAIL` when a FAIL check tripped (nuclear share, small-RNA depletion, pre-tRNA reads, and csFRiP when set), `WARN` when only warnings did, and `Ok` otherwise; see [QC status](configuration.md#qc-status). A FAIL check that applies but cannot be evaluated counts as a failure. csRNA only. |

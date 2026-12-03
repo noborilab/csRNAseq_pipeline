@@ -15,6 +15,7 @@ Arguments:
 import csv
 import glob
 import os
+import re
 import sys
 import argparse
 
@@ -222,7 +223,7 @@ def assert_log2_threshold(outdir: str, cs_samples, in_samples) -> None:
                          "never wrote a threshold")
                 continue
             want = float(line.split(":")[1])
-            if abs(want - float(have)) > 1e-9:
+            if float(have) != float(f"{want:.4g}"):  # the tables round to 4 significant digits
                 fail(f"{fname}: {s} Log2FoldThreshold is {have}, but {stats} says {want}")
             matched.append(s)
     if not matched:
@@ -292,14 +293,17 @@ def main(outdir: str, filter_pass: bool, skip_golden: bool = False,
         reader = csv.DictReader(fh, delimiter="\t")
         header = reader.fieldnames or []
     for col in (
-        "NConsensusTSS", "NFinalTSS", "NFilteredTSS", "FinalTSSDetected",
-        "csRiP", "sRiP", "csFRiP", "sFRiP", "csRNACappedPct", "csEnrichment", "sDepletion",
+        "FinalTSSDetected",
+        "csRiP", "sRiP", "csFRiP", "sFRiP", "csEnrichment", "sDepletion",
         "miRNA", "miRNADepletion", "miRNAPct", "PretRNA", "PretRNAPct", "PhosEfficiency",
-        "group", "RawReads", "TrimmedReads",
-        "AlignedReads", "BelowMapqReads", "FilteredOutReads",
+        "Group", "RawReads", "TrimmedReads",
+        "AlignedReads", "BelowMapqReads", "FilteredOutReads", "ModeReadPct",
     ):
         if col not in header:
             fail(f"qc_final_cs.txt missing column: {col}")
+    for col in ("csRNACappedPct", "PosReads", "NegReads", "NConsensusTSS", "group"):
+        if col in header:
+            fail(f"qc_final_cs.txt still carries the dropped column {col}")
     ok("qc_final_cs.txt has required columns")
 
     # replicate_correlation.txt must have both Stage values
@@ -310,15 +314,15 @@ def main(outdir: str, filter_pass: bool, skip_golden: bool = False,
         fail(f"replicate_correlation.txt missing Stage values (got: {stages})")
     ok("replicate_correlation.txt has both Initial and Final stages")
 
-    # NFilteredTSS == NConsensusTSS - NFinalTSS (spot-check first row)
-    with open(os.path.join(outdir, "qc_final_cs.txt")) as fh:
-        row = next(csv.DictReader(fh, delimiter="\t"))
-    nc = int(float(row["NConsensusTSS"]))
-    nf = int(float(row["NFinalTSS"]))
-    nfilt = int(float(row["NFilteredTSS"]))
-    if nfilt != nc - nf:
-        fail(f"NFilteredTSS={nfilt} != NConsensusTSS({nc}) - NFinalTSS({nf})")
-    ok("NFilteredTSS == NConsensusTSS - NFinalTSS")
+    # run_info.txt records the TSS counts, and they match the BED files
+    with open(os.path.join(outdir, "run_info.txt")) as fh:
+        info = dict(re.match(r"^(consensus|final|filtered) TSSs\s+(\d+)$", line).groups()
+                    for line in fh if re.match(r"^(consensus|final|filtered) TSSs\s+\d+$", line))
+    nc = count_lines(os.path.join(outdir, "consensus", "tss.consensus.bed"))
+    nf = count_lines(os.path.join(outdir, "tss.final.bed"))
+    if info != {"consensus": str(nc), "final": str(nf), "filtered": str(nc - nf)}:
+        fail(f"run_info.txt TSS counts {info} do not match the BEDs ({nc} consensus, {nf} final)")
+    ok("run_info.txt records the consensus, final and filtered TSS counts")
 
     # norm_factors.txt: one row per csRNA sample, norm.factors finite
     with open(os.path.join(outdir, "norm_factors.txt")) as fh:
