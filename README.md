@@ -177,17 +177,22 @@ and the rest is in folders:
 |--------|----------|
 | `bw/` | `{sample}.rpm.{pos,neg}.bw` for each csRNA library, scaled by TMMwsp-adjusted retained-TSS library sizes (`rpm` is a legacy label), and `{sample}.raw.{pos,neg}.bw` for every library, its raw 5′-end counts. Reverse-strand scores are negative. |
 | `tss/` | Each library's own calls: the caller's tables (`{sample}.tss.txt`, `.alltss.txt`), its report and chosen threshold (`.stats.txt`), a BED of the calls (`.tss.bed`) and each call's summit (`.tss.summits.txt`). |
-| `consensus/` | How the calls became one set: the merged csRNA and input calls and their counts (`all_cs.*`, `all_in.*`), and the consensus before filtering (`tss.consensus.bed`, equal to `tss.final.bed` while the filters are at their defaults) with its counts in the csRNA and input libraries (`tss.consensus.raw.txt`, `tss.consensus.in.raw.txt`) and read-size table (`tss.consensus.sizes.txt`, which holds cluster names alone while both size filters are off). |
 | `qc/` | The initial QC tables (`qc_initial_{cs,in}.txt`, the source of the `Status` that decides which libraries leave the consensus), read-flow statistics, replicate correlations, the QC plots (`qc/plots/index.html`, also as `summary.pdf` and `{sample}.pdf`), and per-library detail in `trim/`, `align/` and `libraries/`. See [`docs/qc-metrics.md`](docs/qc-metrics.md). |
-| `annotation/` | With `annotation / enable`: each final TSS's class (`pcTSS`, `ncTSS`, `teTSS`), nearest feature, symbol, divergent partner and CPM in every library (`tss.final.anno.txt`); bidirectional non-coding regions and their narrow inner-peak versions (`bidir.*.bed`); thick BEDs (`tss.final.thick_{max,median}[.size1].bed`, and per library `bed_thick/{sample}.tss.thick_{q1_q9,q2_q8,q5}.bed`, the 10 to 90 percentile, 20 to 80 percentile and median spans of TSSs at `annotation / thick_min_cpm` or more); per-library Shannon entropy and Simpson diversity; the full shape table from `csrnatss shape`; and in `regions/` the same annotation for each TSS region (`tss.regions.anno.txt`, with its number of TSSs, their classes, and its strongest TSS and that TSS's class), thick BEDs and shape table. |
+| `annotation/` | With `annotation / enable`: each final TSS's class (`pcTSS`, `ncTSS`, `teTSS`), nearest feature, symbol, divergent partner and CPM in every library (`tss.final.anno.txt`); bidirectional non-coding regions and their narrow inner-peak versions (`bidir.*.bed`); thick BEDs (`tss.final.thick_{max,median}[.size1].bed`, and per library `bed_thick/{sample}.tss.thick_{q1_q9,q2_q8,q5}.bed`, the 10 to 90 percentile, 20 to 80 percentile and median spans of TSSs at `annotation / thick_min_cpm` or more); per-library Shannon entropy and Simpson diversity; the full shape table from `csrnatss shape`; and the same for each TSS region (`tss.regions.anno.txt`, with its number of TSSs, their classes, and its strongest TSS and that TSS's class; `tss.regions.thick_*.bed`, `bed_thick/{sample}.regions.thick_*.bed` and `tss.regions.shape.txt`). |
 | `tagdir/` | A HOMER-style tag directory per library, from which every count is made. |
 | `logs/`, `benchmarks/` | Each step's log, and its run time and memory. |
 
-`files / intermediate_dir` holds what only matters while a run is going: trimmed reads,
-BAMs, raw bedGraphs, per-library size tables and the built tools. Clearing it never makes
-a finished step run again. Results from v0.18.0 or earlier can be moved into this layout
-with `workflow/scripts/migrate_results.sh <output_dir> <intermediate_dir>`, after which a
-rerun keeps the tag directories rather than starting again from the reads.
+`files / intermediate_dir` (`results/intermediate` by default) holds what only matters
+while a run is going. Trimmed reads, BAMs, raw bedGraphs, per-library size tables and the
+built tools can be cleared without making a finished step run again. `consensus/` holds
+how the calls became one set: the merged csRNA and input calls and their counts
+(`all_cs.*`, `all_in.*`), and the consensus before filtering (`tss.consensus.bed`, equal
+to `tss.final.bed` while the filters are at their defaults) with each TSS's summit, its
+counts in the csRNA and input libraries and its read-size table; clearing it makes a rerun
+rebuild the consensus and everything after it. Results from earlier versions can be moved
+into this layout with `workflow/scripts/migrate_results.sh <output_dir>
+<intermediate_dir>`, after which a rerun keeps the tag directories rather than starting
+again from the reads.
 
 The bigWig multiplier is `1e6 / (TMMwsp factor × sum of retained TSS counts)`, so changing
 the retained catalogue can change the track scale even at loci that did not change. The

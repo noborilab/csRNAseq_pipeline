@@ -31,6 +31,16 @@ def ok(msg: str) -> None:
     print(f"  ok  {msg}")
 
 
+def consensus_path(outdir: str, name: str) -> str:
+    """A file of the consensus folder, which lives in intermediate_dir: a subfolder of the
+    results in the main e2e run, the results folder itself in the others."""
+    for base in (os.path.join(outdir, "intermediate"), outdir):
+        path = os.path.join(base, "consensus", name)
+        if os.path.exists(path):
+            return path
+    return os.path.join(outdir, "consensus", name)
+
+
 def count_lines(path: str, skip_header: bool = False) -> int:
     with open(path) as fh:
         n = sum(1 for line in fh if line.strip())
@@ -243,8 +253,13 @@ def main(outdir: str, filter_pass: bool, skip_golden: bool = False,
     n_in = 2
 
     # Core outputs
+    check_file_nonempty(os.path.dirname(consensus_path(outdir, "tss.consensus.bed")),
+                        "tss.consensus.bed")
+    if os.path.isdir(os.path.join(outdir, "intermediate")):
+        if os.path.exists(os.path.join(outdir, "consensus")):
+            fail("consensus/ is in the results, not in intermediate_dir")
+        ok("consensus/ is in intermediate_dir")
     for f in [
-        "consensus/tss.consensus.bed",
         "tss.final.bed",
         "tss.final.raw.txt",
         "tss.final.cpm.txt",
@@ -318,7 +333,7 @@ def main(outdir: str, filter_pass: bool, skip_golden: bool = False,
     with open(os.path.join(outdir, "run_info.txt")) as fh:
         info = dict(re.match(r"^(consensus|final|filtered) TSSs\s+(\d+)$", line).groups()
                     for line in fh if re.match(r"^(consensus|final|filtered) TSSs\s+\d+$", line))
-    nc = count_lines(os.path.join(outdir, "consensus", "tss.consensus.bed"))
+    nc = count_lines(consensus_path(outdir, "tss.consensus.bed"))
     nf = count_lines(os.path.join(outdir, "tss.final.bed"))
     if info != {"consensus": str(nc), "final": str(nf), "filtered": str(nc - nf)}:
         fail(f"run_info.txt TSS counts {info} do not match the BEDs ({nc} consensus, {nf} final)")
@@ -348,7 +363,7 @@ def main(outdir: str, filter_pass: bool, skip_golden: bool = False,
     ok("tss.final.cpm.txt per-sample sums are ~1e6")
 
     # TSS filter assertion
-    n_consensus = count_lines(os.path.join(outdir, "consensus", "tss.consensus.bed"))
+    n_consensus = count_lines(consensus_path(outdir, "tss.consensus.bed"))
     n_final     = count_lines(os.path.join(outdir, "tss.final.bed"))
     if filter_pass:
         if n_final >= n_consensus:

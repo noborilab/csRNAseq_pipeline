@@ -25,6 +25,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the GTF's transcript-to-gene mapping.
 
 ### Changed
+- **Results layout.**
+  - `consensus/` (the merged calls, their counts and the consensus before filtering)
+    moved to `intermediate_dir`, since nothing downstream of the pipeline needs it.
+  - `files/intermediate_dir` defaults to `results/intermediate`, so a run's intermediates
+    sit in one folder rather than next to the results.
+  - The region annotation is no longer a subfolder: `annotation/regions/*` is now in
+    `annotation/`, and the per-library thick BEDs of both levels share
+    `annotation/bed_thick/` (`{sample}.tss.thick_*` and `{sample}.regions.thick_*`).
+
+  `workflow/scripts/migrate_results.sh <output_dir> <intermediate_dir>` moves a results
+  folder from v0.18.0 to v0.20.0 into the new layout, including the intermediates a run
+  with the old default left in `results/`.
 - **TSS regions chain on summits.** `filtering/tss_region_gap`, which measured between
   window edges, is replaced by `filtering/tss_region_summit_distance` (250 bp, which groups
   like the old 100). A configuration that still sets `tss_region_gap` stops with a

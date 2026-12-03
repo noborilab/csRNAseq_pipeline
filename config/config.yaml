@@ -143,8 +143,9 @@ filtering:
 files:
   # Results (TSSs, counts, QC, bigWigs, tag directories; see results/README.md)
   output_dir: "results"
-  # Intermediate files (trimmed FASTQ, SAI, BAM, raw bedGraphs, built tools)
-  intermediate_dir: "results"
+  # Intermediate files (trimmed FASTQ, SAI, BAM, raw bedGraphs, built tools, and the
+  # merged calls and consensus before filtering)
+  intermediate_dir: "results/intermediate"
 
 qc:
   # QC plots and a page to browse them in results/qc/plots

@@ -17,7 +17,7 @@ sample name, then `csrna` or `input`, then its replicate.)
 | `qc_final_cs.txt`, `qc_final_in.txt` | QC of each csRNA and input library. `Status` is `Ok`, `WARN` (see `Warnings`) or `FAIL` (see `StatusReason`). |
 | `qc/plots/index.html` | The QC plots, to browse in a web browser. |
 | `bw/` | Genome browser tracks, one per strand: `{library}.rpm.{pos,neg}.bw` normalized like `tss.final.cpm.txt` (csRNA libraries), and `{library}.raw.{pos,neg}.bw` raw 5′-end counts (every library). Minus-strand values are negative. |
-| `annotation/` | When annotation was enabled: `tss.final.anno.txt` with each TSS's class and nearest feature, and `regions/tss.regions.anno.txt` the same for each TSS region; bidirectional regions; and thick BEDs and shape tables for the TSSs and the regions. |
+| `annotation/` | When annotation was enabled: `tss.final.anno.txt` with each TSS's class and nearest feature, and `tss.regions.anno.txt` the same for each TSS region; bidirectional regions; and thick BEDs and shape tables for the TSSs and the regions. |
 
 `norm_factors.txt` holds the TMMwsp factors and the per-million multipliers behind the
 CPM tables and normalized tracks, and `tss.final.in.raw.txt` the counts of the final TSSs
@@ -28,7 +28,11 @@ in the input libraries.
 | Folder | Contents |
 |---|---|
 | `tss/` | Each library's own TSS calls: the caller's table (`.tss.txt`, `.alltss.txt`), its statistics and chosen threshold (`.stats.txt`), a BED of the calls (`.tss.bed`) and the summit of each call (`.tss.summits.txt`). |
-| `consensus/` | How the calls became one set: the merged csRNA and input calls with their counts (`all_cs.*`, `all_in.*`), and the consensus before the expression and read-size filters, with its counts and read-size table (`tss.consensus.*`). |
 | `qc/` | The QC of the merged calls (`qc_initial_*.txt`), read-flow statistics (`stats_initial_*.txt`), replicate correlations, and per-library detail: trimming in `trim/`, alignment and tag counts in `align/`, and 5′-end precision and complexity in `libraries/`. |
 | `tagdir/` | A HOMER-style tag directory per library, from which every count was made. |
 | `logs/`, `benchmarks/` | Each step's log, and its run time and memory. |
+
+The pipeline's intermediates, which nothing here needs (trimmed reads, alignments, the
+merged calls and the consensus before filtering), are in `intermediate/` unless
+`files/intermediate_dir` put them elsewhere. They can be deleted once the run is finished
+(though rerunning the pipeline afterwards rebuilds the consensus and the steps after it).

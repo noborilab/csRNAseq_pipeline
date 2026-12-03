@@ -365,7 +365,8 @@ run_e2e() {
     echo "--- e2e: default params (no-op CPM filter) ---"
     local tmp cfg
     tmp=$(mktemp -d)
-    cfg=$(make_cfg "$tmp" "$tmp" "$tmp/index/genome.fa")
+    # Intermediates in a folder of their own inside the results, as by default
+    cfg=$(make_cfg "$tmp" "$tmp/intermediate" "$tmp/index/genome.fa")
     trap "rm -rf $tmp $cfg" EXIT
 
     snakemake \

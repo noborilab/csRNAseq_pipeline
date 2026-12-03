@@ -23,7 +23,7 @@ program:
 
 files:
   output_dir: "results"
-  intermediate_dir: "results"
+  intermediate_dir: "results/intermediate"
 
 qc:
   # Organellar chromosomes, as named in the genome

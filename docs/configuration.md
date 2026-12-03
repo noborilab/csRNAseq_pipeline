@@ -303,7 +303,7 @@ annotation table, when enabled, gives each TSS's region.
 A region is built in three steps:
 
 1. **Chaining.** TSSs on one strand are taken in summit order (each TSS's summit is in
-   `consensus/tss.consensus.summits.txt`), and a new region starts wherever the next
+   `consensus/tss.consensus.summits.txt` in `intermediate_dir`), and a new region starts wherever the next
    summit lies more than `tss_region_summit_distance` (250 bp) from the previous one.
 2. **Gene and class splits.** With annotation enabled, a new region also starts wherever
    the TSS's gene (the gene of its nearest feature, so isoforms of one gene count as
@@ -382,8 +382,8 @@ choice when libraries differ in size selection, because a 40–80 nt library can
 24 nt population that a 20–80 nt library shows plainly, and requiring agreement would let
 the contaminant through. Raise it to keep a TSS that only one library objects to.
 
-The per-TSS counts are written to `consensus/tss.consensus.sizes.txt` whether or not the filter
-removes anything.
+The per-TSS counts are written to `consensus/tss.consensus.sizes.txt` in `intermediate_dir`
+whether or not the filter removes anything.
 
 ## `filtering / tss_max_top_sizes_fraction` and the top-lengths filter
 
@@ -512,13 +512,16 @@ annotate the final TSSs into `<output_dir>/annotation`:
 - `tss_shape` runs `csrnatss shape` (built like the other vendored tools) on the final
   TSSs in every csRNA library, scoring each library as its normalized bigWig holds it, and
   writes the thick BEDs and the entropy and diversity tables.
-- `tss_region_shape` writes the same thick BEDs and shape table for the TSS regions in
-  `annotation/regions`, where the thick part marks where initiation concentrates across
-  all of a region's TSSs.
-- `annotate_tss` classes each TSS with tssUtils' `annotateTSS` against the GTF's
-  transcripts and 5′ UTRs, and finds the bidirectional non-coding regions and their narrow
-  inner-peak versions. It annotates each TSS region the same way, as one range, in
-  `annotation/regions/tss.regions.anno.txt`, adding the number of member TSSs (`NTSS`) and
+- `tss_region_shape` writes the same thick BEDs and shape table for the TSS regions
+  (`annotation/tss.regions.*`, and per library `annotation/bed_thick/{sample}.regions.*`),
+  where the thick part marks where initiation concentrates across all of a region's TSSs.
+- `annotate_tss_sites` classes each TSS with tssUtils' `annotateTSS` against the GTF's
+  transcripts and 5′ UTRs, and gives it the gene of its nearest feature, before the TSS
+  regions are built (the gene and class splits read it).
+- `annotate_tss` writes that annotation with each TSS's region and CPMs
+  (`annotation/tss.final.anno.txt`), and finds the bidirectional non-coding regions and
+  their narrow inner-peak versions. It annotates each TSS region the same way, as one
+  range, in `annotation/tss.regions.anno.txt`, adding the number of member TSSs (`NTSS`) and
   their classes (`TSSClasses`). A region overlapping an annotated TSS is therefore at a
   promoter even when its strongest TSS sits a little way off, so class fractions counted
   this way lean towards promoters, more so for wide regions. `TopTSS` and `TopTSSClass`

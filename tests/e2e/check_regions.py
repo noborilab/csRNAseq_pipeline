@@ -21,6 +21,16 @@ DISTANCE = 250
 MAX_WIDTH = 750
 
 
+def consensus_path(outdir: str, name: str) -> str:
+    """A file of the consensus folder, which lives in intermediate_dir: a subfolder of the
+    results in the main e2e run, the results folder itself in the others."""
+    for base in (os.path.join(outdir, "intermediate"), outdir):
+        path = os.path.join(base, "consensus", name)
+        if os.path.exists(path):
+            return path
+    return os.path.join(outdir, "consensus", name)
+
+
 def fail(msg):
     print(f"  FAIL: {msg}", file=sys.stderr)
     sys.exit(1)
@@ -56,7 +66,7 @@ def main(outdir):
         rc, rs, re_, rst = regions[m["Region"]]
         if (c, st) != (rc, rst) or s < rs or e > re_:
             fail(f"{m['TSS']} lies outside its region {m['Region']}")
-    with open(os.path.join(outdir, "consensus", "tss.consensus.summits.txt")) as fh:
+    with open(consensus_path(outdir, "tss.consensus.summits.txt")) as fh:
         summit = {r["TSS"]: int(r["Summit"]) for r in csv.DictReader(fh, delimiter="\t")}
     anno_path = os.path.join(outdir, "annotation", "tss.final.anno.txt")
     key = {}

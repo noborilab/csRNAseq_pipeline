@@ -75,17 +75,17 @@ def main(outdir):
 
     regions = [l.split("\t")[3] for l in rows(os.path.join(outdir, "tss.regions.bed"))]
     for t in ("max", "max.size1", "median", "median.size1"):
-        bed = rows(os.path.join(anno_dir, "regions", f"tss.regions.thick_{t}.bed"))
+        bed = rows(os.path.join(anno_dir, f"tss.regions.thick_{t}.bed"))
         if not bed or len(bed) > len(regions) or not {l.split("\t")[3] for l in bed} <= set(regions):
-            fail(f"regions/tss.regions.thick_{t}.bed does not match tss.regions.bed")
+            fail(f"tss.regions.thick_{t}.bed does not match tss.regions.bed")
     for lib in libraries:
         for q in ("q1_q9", "q2_q8", "q5"):
-            path = os.path.join(anno_dir, "regions", "bed_thick", f"{lib}.regions.thick_{q}.bed")
+            path = os.path.join(anno_dir, "bed_thick", f"{lib}.regions.thick_{q}.bed")
             if not os.path.exists(path):
                 fail(f"missing {path}")
     ok(f"region thick BEDs written for {len(regions)} regions")
 
-    with open(os.path.join(anno_dir, "regions", "tss.regions.anno.txt")) as fh:
+    with open(os.path.join(anno_dir, "tss.regions.anno.txt")) as fh:
         ranno = list(csv.DictReader(fh, delimiter="\t"))
     if sorted(r["Region"] for r in ranno) != sorted(regions):
         fail(f"tss.regions.anno.txt has {len(ranno)} regions, tss.regions.bed {len(regions)}")
@@ -99,6 +99,8 @@ def main(outdir):
     if any(r["TopTSSClass"] not in r["TSSClasses"].split(",") for r in ranno):
         fail("a region's TopTSSClass is not among its member TSS classes")
     ok(f"all {len(regions)} TSS regions annotated")
+    if os.path.exists(os.path.join(anno_dir, "regions")):
+        fail("annotation/regions/ still exists; region annotation belongs in annotation/")
 
     for f in ("bidir.ncTSS.bed", "bidir.filt.minimal.bed", "bidir.filt.minimal_strict.bed"):
         if not os.path.exists(os.path.join(anno_dir, f)):

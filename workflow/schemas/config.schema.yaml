@@ -548,11 +548,13 @@ properties:
           annotation, logs and benchmarks (results/README.md describes the layout).
       intermediate_dir:
         type: string
-        default: "results"
+        default: "results/intermediate"
         description: >
-          Root directory for intermediate files (trimmed FASTQ, SAI and BAM files,
-          raw bedGraphs and the built tools), which can be placed on scratch storage;
-          clearing it never makes a finished step run again.
+          Root directory for intermediate files, which can be placed on scratch
+          storage: trimmed FASTQ, SAI and BAM files, raw bedGraphs and the built
+          tools, which can be cleared without making a finished step run again, and
+          the consensus folder (the merged calls, their counts and the consensus
+          before filtering), which a rerun would rebuild.
   qc:
     type: object
     properties:
