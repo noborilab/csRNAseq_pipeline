@@ -7,7 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- TSS regions can be capped in width and split by gene and by TSS class:
+  - `filtering/tss_region_max_width` (750 bp; 0 never cuts) cuts a wider region at its
+    widest summit gap, and each piece again, until every piece fits;
+  - with annotation, `filtering/tss_region_split_genes` and `tss_region_split_classes`
+    (both on) start a new region where the gene of the nearest feature, or the TSS class,
+    changes, so that no region joins two genes.
+
+  On Arabidopsis shoot libraries the defaults left no region wider than 750 bp (there
+  were 54 over 1 kb, up to 1.8 kb) and none joining two genes (there were 1,001), while
+  splitting about as many promoters as before (11.1% of multi-TSS promoters, against
+  10.7%).
+- `consensus/tss.consensus.summits.txt`, the summit of each consensus TSS (its window
+  centre with `tss_merge: union`).
+- A `GeneID` column in `annotation/tss.final.anno.txt`: the gene of the nearest feature,
+  from the GTF's transcript-to-gene mapping.
+
 ### Changed
+- **TSS regions chain on summits.** `filtering/tss_region_gap`, which measured between
+  window edges, is replaced by `filtering/tss_region_summit_distance` (250 bp, which groups
+  like the old 100). A configuration that still sets `tss_region_gap` stops with a
+  message, since an old value would now chain far less. The region-level CPM filter
+  groups the same way, with the width cap (the gene and class splits need the
+  annotation, which comes later).
+- Annotation runs as two rules, `annotate_tss_sites` (each TSS's class, nearest feature
+  and gene, before the regions are built) and `annotate_tss` (the regions, bidirectional
+  regions and shape tables), which reuses the reference the first one prepared.
 - **The QC tables are tidier.** In `qc_final_*.txt` and `qc/qc_initial_*.txt`:
   - the columns now run in the order a library is processed (read flow, composition,
     signal, complexity, uncapped and processed RNA, replicates, status);

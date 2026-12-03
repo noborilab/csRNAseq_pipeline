@@ -28,7 +28,8 @@ rule test_collect_consensus_tss:
         tss_in=FIXTURES + "/merged_in.bed",
         qc_cs=FIXTURES + "/qc_initial_cs.txt",
     output:
-        TEST_OUTDIR + "/tss.consensus.bed",
+        bed=TEST_OUTDIR + "/tss.consensus.bed",
+        summits=TEST_OUTDIR + "/tss.consensus.summits.txt",
     params:
         min_reps=config["filtering"]["tss_min_reps"],
         merge=config["filtering"].get("tss_merge", "summit"),

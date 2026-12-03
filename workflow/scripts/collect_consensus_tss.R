@@ -99,6 +99,9 @@ union_consensus <- function() {
   seqlevels(tss, pruning.mode = "coarse") <- intersect(valid_chroms, seqlevels(tss))
   tss <- sort(tss)
   tss[width(tss) < 150] <- resize(tss[width(tss) < 150], 150, 'center')
+  # No call summits to go on here, so a TSS's summit is the centre of its window
+  # (placed after overlap resolution below)
+  mcols(tss)[["summit"]] <- NA_real_
   tss
 }
 
@@ -173,7 +176,7 @@ summit_consensus <- function() {
   e1[same] <- pmin(e1[same], mid[same])
   after <- c(FALSE, same[-m])
   s1[after] <- pmax(s1[after], mid[c(after[-1], FALSE)] + 1)
-  tss <- GRanges(top$chr, IRanges(s1, e1), strand = top$strand)
+  tss <- GRanges(top$chr, IRanges(s1, e1), strand = top$strand, summit = sm)
   cat('Merged ', nrow(calls), ' calls on their summits (within ', d, ' bp) into ', length(tss),
       ' TSSs\n', sep = '')
   tss <- tss[as.character(seqnames(tss)) %in% valid_chroms, ]
@@ -227,6 +230,8 @@ resolve_tss_overlaps <- function(x, chrom_len) {
 }
 chrom_len <- setNames(as.numeric(cs$V2), as.character(cs$V1))
 tss <- resolve_tss_overlaps(tss, chrom_len)
+no_summit <- is.na(mcols(tss)[["summit"]])
+mcols(tss)[["summit"]][no_summit] <- (start(tss)[no_summit] + end(tss)[no_summit]) %/% 2
 
 mirnas <- snakemake@params[["mirnas"]]
 if (nzchar(mirnas)) {
@@ -244,4 +249,9 @@ if (nzchar(trnas)) {
 }
 mcols(tss)[['name']] <- paste0('TSS_', seq_along(tss))
 cat('Final TSS count: ', length(tss), '\n', sep = '')
-export.bed(tss, snakemake@output[[1]])
+# Each TSS's summit (1-based), from which rule tss_regions and the region-level CPM
+# filter chain TSSs into regions
+readr::write_tsv(data.frame(TSS = mcols(tss)[['name']], Summit = as.integer(mcols(tss)[['summit']])),
+                 snakemake@output[["summits"]])
+mcols(tss)[['summit']] <- NULL
+export.bed(tss, snakemake@output[["bed"]])

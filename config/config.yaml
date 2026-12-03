@@ -108,8 +108,13 @@ filtering:
   tss_merge_distance: 25
   # Replicates needed by a consensus TSS that only csrnatss's sensitive calls support
   tss_sensitive_min_reps: 2
-  # TSSs within this many bp on one strand form one TSS region
-  tss_region_gap: 100
+  # TSS regions: TSSs on one strand whose summits lie within tss_region_summit_distance bp
+  # of each other, cut where wider than tss_region_max_width bp (0 never cuts), and,
+  # with annotation, split where the gene or the TSS class changes
+  tss_region_summit_distance: 250
+  tss_region_max_width: 750
+  tss_region_split_genes: true
+  tss_region_split_classes: true
   # Keep TSSs at tss_min_cpm or more in tss_min_samples csRNA libraries (0 keeps all),
   # judging TSS regions ("region") or single TSSs ("site")
   tss_min_cpm: 0

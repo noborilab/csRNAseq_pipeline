@@ -257,6 +257,21 @@ QC_PLOTS = bool((config.get("qc", {}) or {}).get("plots", True))
 # whenever there is a GTF.
 ANNO = config.get("annotation", {}) or {}
 ANNOTATE = bool(ANNO.get("enable", False)) and bool(TSS_GTF)
+
+# TSS regions (rule tss_regions, and the region-level CPM filter): chained on summits,
+# capped in width, and split by gene and class when there is an annotation to say which.
+if "tss_region_gap" in config["filtering"]:
+    sys.exit(
+        "ERROR: filtering/tss_region_gap has been replaced by "
+        "filtering/tss_region_summit_distance, which measures between TSS summits rather "
+        "than window edges (250 there groups like the old 100). Rename or remove the key."
+    )
+REGION_DISTANCE = config["filtering"].get("tss_region_summit_distance", 250)
+REGION_MAX_WIDTH = config["filtering"].get("tss_region_max_width", 750)
+REGION_SPLIT_GENES = ANNOTATE and bool(config["filtering"].get("tss_region_split_genes", True))
+REGION_SPLIT_CLASSES = ANNOTATE and bool(config["filtering"].get("tss_region_split_classes", True))
+SITES_ANNO = INTERMEDIATE_DIR + "/annotation/tss.final.sites.anno.txt"
+ANNO_REFERENCE = INTERMEDIATE_DIR + "/annotation/reference.rds"
 ANNO_DIR = OUTPUT_DIR + "/annotation"
 ANNO_GFF3 = (ANNO.get("gff3") or "").strip()
 if ANNOTATE and ANNO_GFF3 and not os.path.isfile(ANNO_GFF3):
@@ -1334,7 +1349,8 @@ rule collect_consensus_tss:
         tss_in=CONSENSUS_DIR + "/all_in.tss_merged.bed",
         qc_cs=QC_DIR + "/qc_initial_cs.txt",
     output:
-        CONSENSUS_DIR + "/tss.consensus.bed",
+        bed=CONSENSUS_DIR + "/tss.consensus.bed",
+        summits=CONSENSUS_DIR + "/tss.consensus.summits.txt",
     benchmark:
         BENCH_DIR + "/collect_consensus_tss.benchmark.txt",
     resources:
@@ -1442,7 +1458,9 @@ rule normalize_tss_quantification:
         stats_in=(QC_DIR + "/stats_initial_in.txt"
                   if config["filtering"].get("tss_min_cs_in_ratio", 0) > 0 else []),
         bed=CONSENSUS_DIR + "/tss.consensus.bed",
+        summits=CONSENSUS_DIR + "/tss.consensus.summits.txt",
         sizes=CONSENSUS_DIR + "/tss.consensus.sizes.txt",
+        grouping_code=str(Path(workflow.current_basedir) / "scripts" / "tss_grouping.R"),
     output:
         bed=OUTPUT_DIR + "/tss.final.bed",
         raw=OUTPUT_DIR + "/tss.final.raw.txt",
@@ -1456,7 +1474,8 @@ rule normalize_tss_quantification:
         min_cpm=config["filtering"].get("tss_min_cpm", 0),
         min_samples=config["filtering"].get("tss_min_samples", 1),
         cpm_level=config["filtering"].get("tss_cpm_level", "region"),
-        region_gap=config["filtering"].get("tss_region_gap", 100),
+        region_distance=REGION_DISTANCE,
+        region_max_width=REGION_MAX_WIDTH,
         min_cs_in_ratio=config["filtering"].get("tss_min_cs_in_ratio", 0),
         min_ratio_samples=config["filtering"].get("tss_min_ratio_samples", 1),
         srna_sizes=" ".join(
@@ -1529,6 +1548,10 @@ rule tss_regions:
         bed=OUTPUT_DIR + "/tss.final.bed",
         raw=OUTPUT_DIR + "/tss.final.raw.txt",
         cpm=OUTPUT_DIR + "/tss.final.cpm.txt",
+        summits=CONSENSUS_DIR + "/tss.consensus.summits.txt",
+        # Each TSS's gene and class, for the splits; annotated before the regions exist
+        sites=SITES_ANNO if (REGION_SPLIT_GENES or REGION_SPLIT_CLASSES) else [],
+        grouping_code=str(Path(workflow.current_basedir) / "scripts" / "tss_grouping.R"),
     output:
         bed=OUTPUT_DIR + "/tss.regions.bed",
         members=OUTPUT_DIR + "/tss.regions.members.txt",
@@ -1539,7 +1562,10 @@ rule tss_regions:
     resources:
         mem_mb=1000,
     params:
-        gap=config["filtering"].get("tss_region_gap", 100),
+        distance=REGION_DISTANCE,
+        max_width=REGION_MAX_WIDTH,
+        split_genes=REGION_SPLIT_GENES,
+        split_classes=REGION_SPLIT_CLASSES,
     script:
         "scripts/tss_regions.R"
 
@@ -1677,13 +1703,41 @@ rule tss_region_shape:
         """
 
 
+rule annotate_tss_sites:
+    message:
+        "Annotating the final TSSs with their classes and nearest features"
+    input:
+        bed=OUTPUT_DIR + "/tss.final.bed",
+        gtf=TSS_GTF if TSS_GTF else [],
+        tssutils=[] if TSSUTILS_INSTALLED else ancient(TOOLS_DIR + "/R/tssUtils"),
+    output:
+        # Before the regions, which the gene and class splits build from it
+        sites=SITES_ANNO,
+        reference=ANNO_REFERENCE,
+    benchmark:
+        BENCH_DIR + "/annotate_tss_sites.benchmark.txt",
+    resources:
+        mem_mb=4000,
+    params:
+        gff3=ANNO_GFF3,
+        te_id_pattern=ANNO.get("te_id_pattern", "") or "",
+        te_gene_biotype=ANNO.get("te_gene_biotype", "") or "",
+        promoter_distance=ANNO.get("promoter_distance", 200),
+        divergent_distance=ANNO.get("divergent_distance", 500),
+        chrom_sizes=config["chrom_sizes"],
+        tssutils_version=tool_version("tssUtils"),
+    script:
+        "scripts/annotate_tss_sites.R"
+
+
 rule annotate_tss:
     message:
-        "Annotating the final TSSs"
+        "Annotating the final TSSs and the TSS regions"
     input:
         bed=OUTPUT_DIR + "/tss.final.bed",
         cpm=OUTPUT_DIR + "/tss.final.cpm.txt",
-        gtf=TSS_GTF if TSS_GTF else [],
+        sites=SITES_ANNO,
+        reference=ANNO_REFERENCE,
         shape=ANNO_DIR + "/tss.shape.txt",
         regions=OUTPUT_DIR + "/tss.regions.members.txt",
         regions_bed=OUTPUT_DIR + "/tss.regions.bed",
@@ -1702,9 +1756,7 @@ rule annotate_tss:
     resources:
         mem_mb=4000,
     params:
-        gff3=ANNO_GFF3,
-        te_id_pattern=ANNO.get("te_id_pattern", "") or "",
-        te_gene_biotype=ANNO.get("te_gene_biotype", "") or "",
+        # The reference (GTF, GFF3, TE settings) comes prepared from annotate_tss_sites
         promoter_distance=ANNO.get("promoter_distance", 200),
         divergent_distance=ANNO.get("divergent_distance", 500),
         bidir_strict_width=ANNO.get("bidir_strict_width", [100, 600]),

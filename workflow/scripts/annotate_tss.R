@@ -10,20 +10,20 @@ suppressWarnings(suppressMessages(suppressPackageStartupMessages({
 })))
 
 # Annotation of the final TSS set with tssUtils, as the shoot project's run_annotation.R
-# did it: each TSS's class and nearest feature (annotateTSS), with the CPM of every
-# library; the bidirectional non-coding TSS regions and their narrow inner-peak versions;
-# and, from the shape table csrnatss shape wrote (rule tss_shape), the per-library
-# Shannon entropy and Simpson diversity. The TSS regions are annotated the same way, each
-# as one range, with the number and classes of their member TSSs. No expression filter is
-# applied: every final TSS is annotated, and the pipeline's own CPM filter has already run.
+# did it. Each TSS's class, nearest feature and gene come from rule annotate_tss_sites
+# (which runs before the TSS regions, since the gene and class splits need them), and are
+# written here with the region of each TSS and the CPM of every library. The TSS regions
+# are annotated the same way against the reference annotate_tss_sites prepared, each as
+# one range, with the number and classes of their member TSSs; then the bidirectional
+# non-coding TSS regions and their narrow inner-peak versions, and, from the shape table
+# csrnatss shape wrote (rule tss_shape), the per-library Shannon entropy and Simpson
+# diversity. No expression filter is applied: every final TSS is annotated, and the
+# pipeline's own CPM filter has already run.
 
 p <- snakemake@params
 promoter_dist <- as.numeric(p[["promoter_distance"]])
 divergent_dist <- as.numeric(p[["divergent_distance"]])
 strict_width <- as.numeric(p[["bidir_strict_width"]])
-gff3 <- p[["gff3"]]
-te_pattern <- p[["te_id_pattern"]]
-te_biotype <- p[["te_gene_biotype"]]
 
 chroms <- as.character(read.table(p[["chrom_sizes"]], header = FALSE)$V1)
 keep_chroms <- function(x) {
@@ -38,64 +38,16 @@ Quant <- Quant[TSS$name, -1, drop = FALSE]
 stopifnot(!anyNA(Quant), !anyDuplicated(TSS$name))
 samples <- colnames(Quant)
 
-## Reference -------------------------------------------------------------------------
-message("Building the transcript database from ", snakemake@input[["gtf"]])
-makeTxDb <- if (requireNamespace("txdbmaker", quietly = TRUE)) {
-  txdbmaker::makeTxDbFromGFF
-} else {
-  GenomicFeatures::makeTxDbFromGFF
-}
-TxDb <- suppressWarnings(suppressMessages(makeTxDb(snakemake@input[["gtf"]], format = "gtf")))
+ref <- readRDS(snakemake@input[["reference"]])
 
-feature_sets <- list()
-feature_coding <- character()
-tx_symbols <- NULL
-te_genes <- character()
-if (nzchar(gff3)) {
-  Genes <- keep_chroms(import(gff3, format = "gff3", feature.type = "gene"))
-  is_te <- if (nzchar(te_pattern)) grepl(te_pattern, Genes$ID) else rep(FALSE, length(Genes))
-  if (any(is_te)) {
-    TE <- Genes[is_te]
-    TE$name <- TE$ID
-    feature_sets$TE <- prepFeatureData(TE, defaultType = "transposable_element")
-    feature_coding <- c(TE = "teTSS")
-  }
-  if (nzchar(te_biotype) && !is.null(Genes$biotype)) {
-    te_genes <- Genes$ID[!is.na(Genes$biotype) & Genes$biotype == te_biotype & !is_te]
-  }
-  if (!is.null(Genes$Name)) {
-    has_sym <- !is.na(Genes$Name) & nzchar(Genes$Name) & Genes$Name != Genes$ID
-    tx_symbols <- data.frame(Gene = Genes$ID[has_sym], Symbol = Genes$Name[has_sym],
-                             stringsAsFactors = FALSE)
-  }
-}
-utr <- GenomicFeatures::fiveUTRsByTranscript(TxDb, use.names = TRUE)
-tx5utr <- unlist(range(utr), use.names = TRUE)
-tx5utr$name <- names(tx5utr)
-tx5utr <- keep_chroms(tx5utr)
-
-tx_data <- prepTxData(TxDb, seqnames = intersect(chroms, GenomeInfoDb::seqlevels(TxDb)))
-if (nzchar(te_pattern)) tx_data <- subsetTxData(tx_data, !grepl(te_pattern, names(tx_data$feat)))
-message(sprintf("Transcripts: %d | TE copies: %d | TE genes: %d | symbols: %d",
-  length(tx_data$feat), if (is.null(feature_sets$TE)) 0L else length(feature_sets$TE$feat),
-  length(te_genes), if (is.null(tx_symbols)) 0L else nrow(tx_symbols)))
-
-## Annotation --------------------------------------------------------------------------
-Anno <- annotateTSS(TSS, tx_data,
-  featureSets        = feature_sets,
-  tx5utr             = tx5utr,
-  peakAnnotations    = list(),
-  geneSymbols        = tx_symbols,
-  teGenes            = te_genes,
-  featureCoding      = feature_coding,
-  promoterUpstream   = promoter_dist,
-  promoterDownstream = promoter_dist,
-  divergentDist      = divergent_dist)
+## TSSs ----------------------------------------------------------------------------------
+Anno <- as.data.frame(readr::read_tsv(snakemake@input[["sites"]], show_col_types = FALSE,
+                                      na = "NA", guess_max = 1e6))
+Anno <- Anno[match(TSS$name, Anno$TSS), , drop = FALSE]
+stopifnot(identical(Anno$TSS, TSS$name))
 regions <- read.delim(snakemake@input[["regions"]], stringsAsFactors = FALSE)
 Anno$Region <- regions$Region[match(Anno$TSS, regions$TSS)]
 readr::write_tsv(cbind(Anno, Quant), snakemake@output[["anno"]])
-message("Annotated ", nrow(Anno), " TSSs: ",
-  paste(names(table(Anno$TSSTypeCoding)), table(Anno$TSSTypeCoding), sep = " ", collapse = ", "))
 
 ## TSS regions ---------------------------------------------------------------------------
 # Each region as one range, so a region overlapping an annotated TSS is at a promoter even
@@ -108,13 +60,13 @@ Regions <- sort(keep_chroms(import(snakemake@input[["regions_bed"]])))
 RQuant <- as.data.frame(readr::read_tsv(snakemake@input[["regions_cpm"]], show_col_types = FALSE))
 rownames(RQuant) <- RQuant$Region
 RQuant <- RQuant[Regions$name, -1, drop = FALSE]
-RAnno <- annotateTSS(Regions, tx_data,
-  featureSets        = feature_sets,
-  tx5utr             = tx5utr,
+RAnno <- annotateTSS(Regions, ref$tx_data,
+  featureSets        = ref$feature_sets,
+  tx5utr             = ref$tx5utr,
   peakAnnotations    = list(),
-  geneSymbols        = tx_symbols,
-  teGenes            = te_genes,
-  featureCoding      = feature_coding,
+  geneSymbols        = ref$tx_symbols,
+  teGenes            = ref$te_genes,
+  featureCoding      = ref$feature_coding,
   promoterUpstream   = promoter_dist,
   promoterDownstream = promoter_dist,
   divergentDist      = divergent_dist)

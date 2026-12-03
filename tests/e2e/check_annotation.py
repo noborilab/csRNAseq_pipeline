@@ -45,6 +45,14 @@ def main(outdir):
     if not classes <= {"pcTSS", "ncTSS", "teTSS"}:
         fail(f"unexpected TSS classes {sorted(classes)}")
     ok(f"all {len(final)} final TSSs annotated ({', '.join(sorted(classes))})")
+    # GeneID is the gene of the nearest feature, from the GTF's transcript-to-gene map:
+    # present wherever a feature is, and never a transcript ID when the gene is known
+    no_gene = [r["TSS"] for r in anno if r["FeatureID"] != "NA" and r["GeneID"] == "NA"]
+    if no_gene:
+        fail(f"{len(no_gene)} TSSs have a FeatureID but no GeneID, e.g. {no_gene[:3]}")
+    if not any(r["GeneID"] != r["FeatureID"] for r in anno if r["FeatureID"] != "NA"):
+        fail("GeneID always equals FeatureID; the transcript-to-gene map was not applied")
+    ok("every annotated TSS has the gene of its nearest feature")
 
     cpm_header = open(os.path.join(outdir, "tss.final.cpm.txt")).readline().rstrip("\n").split("\t")
     libraries = cpm_header[1:]

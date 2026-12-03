@@ -292,18 +292,49 @@ same way. Calls spaced more closely than HOMER's 200 bp gain more from summit me
 that switching between the two changes an existing project's consensus set and everything
 quantified from it.
 
-## `filtering / tss_region_gap`
+## TSS regions: `filtering / tss_region_summit_distance`, `tss_region_max_width`, `tss_region_split_genes` and `tss_region_split_classes`
 
 With summit merging each final TSS is one initiation site, so a broad promoter holds
-several TSSs. `tss_regions` groups TSSs on the same strand that lie within
-`tss_region_gap` (100 bp) of each other, or touch, into TSS regions, and sums their raw
-counts and CPMs (already TMMwsp-normalized, so they add up). Use the TSSs for
-initiation-site questions such as shape and position, and the regions for promoter-level
-counts; the annotation table, when enabled, gives each TSS's region. On Arabidopsis shoot
-libraries, the 81,425 TSSs called by csrnatss's default mode formed 53,920 regions at
-100 bp, close to the 53,283 regions that a HOMER-based consensus of the same libraries
-forms by the same rule, and the 92,149 TSSs found with `sensitive: true` formed 61,278
-regions.
+several TSSs. `tss_regions` groups them into TSS regions and sums their raw counts and
+CPMs (already TMMwsp-normalized, so they add up). Use the TSSs for initiation-site
+questions such as shape and position, and the regions for promoter-level counts; the
+annotation table, when enabled, gives each TSS's region.
+
+A region is built in three steps:
+
+1. **Chaining.** TSSs on one strand are taken in summit order (each TSS's summit is in
+   `consensus/tss.consensus.summits.txt`), and a new region starts wherever the next
+   summit lies more than `tss_region_summit_distance` (250 bp) from the previous one.
+2. **Gene and class splits.** With annotation enabled, a new region also starts wherever
+   the TSS's gene (the gene of its nearest feature, so isoforms of one gene count as
+   one) or its class (pcTSS, ncTSS, teTSS) differs from the TSS before it. Each split can
+   be turned off with `tss_region_split_genes` or `tss_region_split_classes`, and both are
+   ignored without annotation.
+3. **Width cap.** A region wider than `tss_region_max_width` (750 bp, from its first window
+   start to its last window end) is cut at its widest summit gap, and so is each piece,
+   until every piece fits or holds a single TSS. Of equally wide gaps, the one nearest the
+   middle of the region is cut. Set it to 0 to leave regions uncut.
+
+Chaining on summits makes the distance mean the same thing for every TSS, however broad
+its calls were. (Before, `tss_region_gap` measured between window edges, so its 100 bp
+reached summits about 250 bp apart for 150 bp windows and further for broad ones; a config
+that still sets it stops with a message, since an old 100 would now chain far less.) The
+default of 250 bp groups like the old default, and the cap and the splits then keep each
+region to one promoter. On Arabidopsis shoot libraries, the 102,282 final TSSs of a
+csrnatss run with `sensitive: true` formed regions as follows (with each TSS's strongest
+position standing in for its summit):
+
+| | Regions | Widest | Over 500 bp | Joining two genes | Multi-TSS promoters split |
+|---|---|---|---|---|---|
+| window gap 100 bp (before) | 62,966 | 1,818 bp | 2,155 | 1,001 | 10.7% |
+| summits within 250 bp | 62,991 | 1,818 bp | 2,159 | 998 | 10.7% |
+| ... with the cap and both splits (the defaults) | 66,931 | 750 bp | 1,226 | 0 | 11.1% |
+| summits within 200 bp, cap and splits | 69,340 | 750 bp | 703 | 0 | 18.9% |
+
+The last column is the share of genes with two or more protein-coding TSSs in their
+promoter whose TSSs fall in more than one region, which is what tighter grouping costs:
+summits within 100 bp split 55% of them. The splits themselves cost almost nothing, since
+the TSSs they separate belong to different genes or kinds of TSS.
 
 ## `filtering / tss_min_cpm`, `tss_min_samples` and `tss_cpm_level`
 

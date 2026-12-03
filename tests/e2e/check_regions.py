@@ -4,16 +4,21 @@ Check the TSS regions (rule tss_regions).
 
     python tests/e2e/check_regions.py <e2e output dir>
 
-Every final TSS belongs to exactly one region on its strand that contains it; regions on
-a strand are more than the gap apart (filtering/tss_region_gap, 100 by default); and each
-region's raw counts are the sums of its TSSs'.
+Every final TSS belongs to exactly one region on its strand that contains it. Within a
+region, neighbouring summits lie within filtering/tss_region_summit_distance (250 by
+default), and a region holding more than one TSS is at most filtering/tss_region_max_width
+(750) wide. Neighbouring regions whose summits are that close were split for a reason:
+the gene or class changes between them (when annotation ran), or together with the
+regions they chain to they would exceed the width cap. Each region's raw counts are the
+sums of its TSSs'.
 """
 
 import csv
 import os
 import sys
 
-GAP = 100
+DISTANCE = 250
+MAX_WIDTH = 750
 
 
 def fail(msg):
@@ -51,15 +56,47 @@ def main(outdir):
         rc, rs, re_, rst = regions[m["Region"]]
         if (c, st) != (rc, rst) or s < rs or e > re_:
             fail(f"{m['TSS']} lies outside its region {m['Region']}")
-    by_strand = {}
-    for c, s, e, st in regions.values():
-        by_strand.setdefault((c, st), []).append((s, e))
-    for ivs in by_strand.values():
-        ivs.sort()
-        for a, b in zip(ivs, ivs[1:]):
-            if b[0] - a[1] <= GAP:
-                fail(f"regions {a} and {b} are within {GAP} bp")
-    ok(f"{len(tss)} TSSs in {len(regions)} regions, more than {GAP} bp apart")
+    with open(os.path.join(outdir, "consensus", "tss.consensus.summits.txt")) as fh:
+        summit = {r["TSS"]: int(r["Summit"]) for r in csv.DictReader(fh, delimiter="\t")}
+    anno_path = os.path.join(outdir, "annotation", "tss.final.anno.txt")
+    key = {}
+    if os.path.exists(anno_path):
+        with open(anno_path) as fh:
+            key = {r["TSS"]: (r["GeneID"], r["TSSTypeCoding"])
+                   for r in csv.DictReader(fh, delimiter="\t")}
+    of = {}
+    for m in members:
+        of.setdefault(m["Region"], []).append(m["TSS"])
+    info = []
+    for name, ids in of.items():
+        ids.sort(key=lambda t: summit[t])
+        c, s, e, st = regions[name]
+        sm = [summit[t] for t in ids]
+        if any(b - a > DISTANCE for a, b in zip(sm, sm[1:])):
+            fail(f"{name} joins summits more than {DISTANCE} bp apart")
+        if len(ids) > 1 and e - s > MAX_WIDTH:
+            fail(f"{name} holds {len(ids)} TSSs over {e - s} bp, wider than {MAX_WIDTH}")
+        info.append((c, st, sm[0], sm[-1], s, e, key.get(ids[0]), key.get(ids[-1])))
+    info.sort()
+    # Runs of neighbouring regions that chaining alone would have joined: summits close,
+    # and no change of gene or class between them. Only the width cap can have cut such
+    # a run, so it must be wider than the cap.
+    run = [info[0]]
+    def check_run(run):
+        if len(run) > 1:
+            span = max(r[5] for r in run) - min(r[4] for r in run)
+            if span <= MAX_WIDTH:
+                fail(f"regions {[(r[0], r[4], r[5]) for r in run]} were split for no reason")
+    for prev, cur in zip(info, info[1:]):
+        if (prev[:2] == cur[:2] and cur[2] - prev[3] <= DISTANCE
+                and prev[7] == cur[6]):
+            run.append(cur)
+        else:
+            check_run(run)
+            run = [cur]
+    check_run(run)
+    ok(f"{len(tss)} TSSs in {len(regions)} regions, chained within {DISTANCE} bp and "
+       f"at most {MAX_WIDTH} bp wide" + (", split by gene and class" if key else ""))
 
     raw = table(os.path.join(outdir, "tss.final.raw.txt"), "TSS")
     rraw = table(os.path.join(outdir, "tss.regions.raw.txt"), "Region")

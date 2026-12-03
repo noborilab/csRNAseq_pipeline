@@ -33,9 +33,11 @@ if (!any(is_called)) stop("no called csRNA library in the consensus quantificati
 
 # CPM filter on library-size CPM (before TMM, per edgeR best practice). With
 # filtering/tss_cpm_level "region" (the default) it judges TSS regions: the consensus
-# TSSs are grouped as rule tss_regions groups the final ones (filtering/tss_region_gap),
-# and every TSS of a region that passes is kept, so that the weaker initiation sites of
-# a well-expressed promoter are not filtered one by one. "site" judges each TSS alone.
+# TSSs are grouped as rule tss_regions groups the final ones (tss_grouping.R, on summits
+# and with the width cap; the gene and class splits need the annotation, which comes
+# later), and every TSS of a region that passes is kept, so that the weaker initiation
+# sites of a well-expressed promoter are not filtered one by one. "site" judges each TSS
+# alone.
 min_cpm     <- snakemake@params[["min_cpm"]]
 min_samples <- snakemake@params[["min_samples"]]
 cpm_level   <- snakemake@params[["cpm_level"]]
@@ -43,10 +45,13 @@ if (is.null(cpm_level)) cpm_level <- "site"
 libsizes <- colSums(quant_m)
 level_m  <- quant_m
 if (cpm_level == "region") {
-    gap <- as.integer(snakemake@params[["region_gap"]])
-    regions <- reduce(tss, min.gapwidth = gap + 1L, with.revmap = TRUE)
-    region_of <- integer(length(tss))
-    region_of[unlist(regions$revmap)] <- rep(seq_along(regions), lengths(regions$revmap))
+    source(file.path(snakemake@scriptdir, "tss_grouping.R"))
+    summits <- read.delim(snakemake@input[["summits"]], stringsAsFactors = FALSE)
+    region_of <- group_tss(seqnames(tss), strand(tss),
+                           summits$Summit[match(mcols(tss)[["name"]], summits$TSS)],
+                           start(tss), end(tss),
+                           gap = as.integer(snakemake@params[["region_distance"]]),
+                           max_width = as.integer(snakemake@params[["region_max_width"]]))
     tss_region <- region_of[match(rownames(quant_m), mcols(tss)[["name"]])]
     level_m <- rowsum(quant_m, tss_region, reorder = FALSE)
 }

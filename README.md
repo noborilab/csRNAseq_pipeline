@@ -116,7 +116,8 @@ covers each of them in full.
 | `filtering / tss_min_reps` | Replicates a TSS must appear in to enter the consensus set | 1 |
 | `filtering / tss_sensitive_min_reps` | Replicates needed by a consensus TSS that only csrnatss's sensitive calls support | 2 |
 | `filtering / tss_merge`, `tss_merge_distance` | Merge the libraries' calls on their summits (calls whose summits lie within the distance form one TSS) or as the union of overlapping windows | `summit`, 25 |
-| `filtering / tss_region_gap` | TSSs on one strand within this many bp of each other form one TSS region | 100 |
+| `filtering / tss_region_summit_distance`, `tss_region_max_width` | TSSs on one strand whose summits are within this many bp form one TSS region, cut where wider than the maximum (0 never cuts) | 250, 750 |
+| `filtering / tss_region_split_genes`, `tss_region_split_classes` | With annotation, start a new TSS region where the gene or the TSS class changes | `true`, `true` |
 | `filtering / tss_min_cpm`, `tss_min_samples` | CPM filter applied before TMMwsp normalization | 0, 1 |
 | `filtering / tss_cpm_level` | Whether `tss_min_cpm` judges TSS regions (keeping all their TSSs) or single TSSs | `region` |
 | `filtering / tss_srna_sizes` | Read lengths to treat as uncapped small RNA, dropping clusters dominated by them | `[]` |
@@ -148,8 +149,8 @@ covers each of them in full.
 | `qc_final_tss` | The final QC table, re-derived from `tss.final.bed` rather than copied from the initial one. |
 | `generate_normalized_bw` | Raw bedGraphs scaled by the TMMwsp-adjusted library sizes of retained TSSs, with input-called regions optionally masked. |
 | `qc_plots` | QC plots across libraries and per csRNA library, as PNGs (browsable through `qc/plots/index.html`) and as PDFs. |
-| `tss_regions` | Groups the final TSSs into TSS regions (`filtering / tss_region_gap`), summing each region's counts from its TSSs. |
-| `install_tssutils`, `tss_shape`, `tss_region_shape`, `annotate_tss` | With `annotation / enable` and a GTF, installs the vendored tssUtils, measures the shape of each final TSS and each TSS region in every library with `csrnatss shape`, and annotates the final TSSs with tssUtils. |
+| `tss_regions` | Groups the final TSSs into TSS regions (chained on summits, split by gene and class with annotation, and capped in width), summing each region's counts from its TSSs. |
+| `install_tssutils`, `tss_shape`, `tss_region_shape`, `annotate_tss_sites`, `annotate_tss` | With `annotation / enable` and a GTF, installs the vendored tssUtils, measures the shape of each final TSS and each TSS region in every library with `csrnatss shape`, annotates the final TSSs with tssUtils (before the regions, which the gene and class splits build from), and then the TSS regions. |
 | `results_readme` | The guide to the results folder, `results/README.md`. |
 | `run_info` | Provenance: pipeline version and commit, resolved config, reference, index and executable hashes, and installed Python, R and conda package versions. |
 
@@ -164,7 +165,7 @@ results most analyses start from:
 | `tss.final.bed` | The final TSS set (BED6), one initiation site per TSS. |
 | `tss.final.raw.txt`, `tss.final.cpm.txt` | Raw tag counts, and TMMwsp-normalized CPM, per TSS per csRNA library, in `tss.final.bed` order. |
 | `tss.final.in.raw.txt` | Raw counts for the same set in the input libraries, used by the final QC. |
-| `tss.regions.bed`, `tss.regions.members.txt` | TSS regions, i.e. final TSSs on one strand within `tss_region_gap` (100 bp) of each other, so that a broad promoter with several initiation sites is one region. The BED score is the number of TSSs, and the members table gives each TSS's region. |
+| `tss.regions.bed`, `tss.regions.members.txt` | TSS regions, i.e. final TSSs on one strand whose summits lie within `tss_region_summit_distance` (250 bp) of each other, at most `tss_region_max_width` (750 bp) wide and, with annotation, split where the gene or TSS class changes, so that a broad promoter with several initiation sites is one region. The BED score is the number of TSSs, and the members table gives each TSS's region. |
 | `tss.regions.raw.txt`, `tss.regions.cpm.txt` | Raw counts and CPM per region, summed from its TSSs. |
 | `norm_factors.txt` | edgeR TMMwsp factors and per-million multipliers, based on retained TSS counts. |
 | `qc_final_{cs,in}.txt` | Per-library QC on the final set, with each library's `Status`. |

@@ -353,6 +353,7 @@ run_unit() {
     run_step "TSS summits" python tests/scripts/test_tss_summits.py
     run_step "filter regressions" Rscript tests/scripts/test_filter_regressions.R
     run_step "overlap resolution regressions" Rscript tests/scripts/test_overlap_resolution.R
+    run_step "TSS grouping regressions" Rscript tests/scripts/test_tss_grouping.R
     run_step "provenance" python tests/scripts/test_provenance.py
     for rule in normalize size_composition collect_consensus qc_initial qc_final aln_summary; do
         run_step "unit/$rule" run_unit_smk "$rule"

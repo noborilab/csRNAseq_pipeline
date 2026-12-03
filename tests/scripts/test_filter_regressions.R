@@ -1,12 +1,14 @@
 # Exercise the production scripts without requiring a workflow engine.
 suppressPackageStartupMessages(library(rtracklayer))
-setClass("FilterTest", slots = c(input = "list", output = "list", params = "list"))
+setClass("FilterTest", slots = c(input = "list", output = "list", params = "list",
+                                 scriptdir = "character"))
 tmp <- tempfile("filter-regressions-")
 dir.create(tmp)
 fixtures <- "tests/data/unit_fixtures"
 run_script <- function(name, input, output, params) {
     env <- new.env(parent = globalenv())
-    env$snakemake <- new("FilterTest", input = input, output = output, params = params)
+    env$snakemake <- new("FilterTest", input = input, output = output, params = params,
+                         scriptdir = "workflow/scripts")
     sys.source(paste0("workflow/scripts/", name, ".R"), envir = env)
 }
 must_fail <- function(expr, pattern) {
@@ -19,7 +21,7 @@ cons_params <- list(ids = "condA_csrna1 condA_csrna2 condB_csrna1",
     bed_dir = paste0(fixtures, "/per_sample_tss"), chrom_sizes = "tests/data/chrom.sizes",
     mirnas = "", trnas = "")
 cons_input <- list(qc_cs = paste0(fixtures, "/qc_initial_cs.txt"))
-cons_output <- list(file.path(tmp, "consensus.bed"))
+cons_output <- list(bed = file.path(tmp, "consensus.bed"), summits = file.path(tmp, "summits.txt"))
 run_consensus <- function() run_script("collect_consensus_tss", cons_input, cons_output, cons_params)
 run_consensus()
 bed <- import(cons_output[[1]])
@@ -154,21 +156,29 @@ stopifnot(identical(with_skip$raw$TSS, without$raw$TSS),
 skip_factor <- with_skip$normfactors$norm.factors[with_skip$normfactors$sample == "condC_csrna1"]
 stopifnot(length(skip_factor) == 1L, is.finite(skip_factor), skip_factor > 0,
           "condC_csrna1" %in% names(with_skip$norm))
-# tss_cpm_level: a weak initiation site 50 bp from a strong one fails the CPM filter on
-# its own but stays with its region; an equally weak lone site goes either way.
+# tss_cpm_level: a weak initiation site whose summit is 150 bp from a strong one fails the
+# CPM filter on its own but stays with its region; an equally weak lone site goes either
+# way.
 inputs$bed <- file.path(tmp, "regions.bed")
 writeLines(c("testchr1\t999\t1100\tTSS_1\t0\t+", "testchr1\t1149\t1250\tTSS_2\t0\t+",
              "testchr1\t5999\t6100\tTSS_3\t0\t+"), inputs$bed)
+inputs$summits <- file.path(tmp, "summits.txt")
+writeLines(c("TSS\tSummit", "TSS_1\t1050", "TSS_2\t1200", "TSS_3\t6050"), inputs$summits)
 cs <- data.frame(PeakID = paste0("TSS_", 1:3), Chr = "testchr1", Start = c(1000, 1150, 6000),
                  End = c(1100, 1250, 6100), Strand = "+", Annotation = NA, check.names = FALSE)
 cs[["condA_csrna1 Tag Count (1 of 1)"]] <- c(999990, 5, 5)
 params <- modifyList(params, list(min_cpm = 10, min_samples = 1, min_cs_in_ratio = 0,
     cs_ids = "condA_csrna1", paired_in_ids = "condA_input1", called_ids = "condA_csrna1",
-    cpm_level = "site", region_gap = 100L))
+    cpm_level = "site", region_distance = 250L, region_max_width = 750L))
 save_tables(); run_normalize()
 stopifnot(identical(read.delim(outputs$raw)$TSS, "TSS_1"))
 params$cpm_level <- "region"
 run_normalize()
 stopifnot(identical(read.delim(outputs$raw)$TSS, c("TSS_1", "TSS_2")))
+# The width cap applies to the filter's regions too: at most 200 bp, the two sites are
+# judged apart again
+params$region_max_width <- 200L
+run_normalize()
+stopifnot(identical(read.delim(outputs$raw)$TSS, "TSS_1"))
 unlink(tmp, recursive = TRUE)
 cat("Filter regression tests passed\n")

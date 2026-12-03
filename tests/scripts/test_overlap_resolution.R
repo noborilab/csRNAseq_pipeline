@@ -85,7 +85,8 @@ writeLines(c("Sample\tStatus", "sample_csrna1\tOk"), file.path(tmp, "qc.tsv"))
 setClass("OverlapTest", slots = c(input = "list", output = "list", params = "list"))
 env <- new.env(parent = globalenv())
 env$snakemake <- new("OverlapTest", input = list(qc_cs = file.path(tmp, "qc.tsv")),
-    output = list(file.path(tmp, "consensus.bed")), params = list(
+    output = list(bed = file.path(tmp, "consensus.bed"),
+                  summits = file.path(tmp, "summits.txt")), params = list(
         ids = "sample_csrna1", sample_names = "sample", sample_types = "csrna",
         replicates = "1", min_reps = 1L, exclude_failed = FALSE, merge = "union", bed_dir = tmp,
         chrom_sizes = file.path(tmp, "chrom.sizes"), mirnas = "", trnas = ""))
@@ -93,5 +94,9 @@ sys.source("workflow/scripts/collect_consensus_tss.R", envir = env)
 result <- import(file.path(tmp, "consensus.bed"))
 stopifnot(identical(start(result), c(199L, 349L)), all(width(result) == 150L),
           identical(result$name, c("TSS_1", "TSS_2")))
+# Without call summits (union merging), each TSS's summit is its window's centre
+summits <- read.delim(file.path(tmp, "summits.txt"))
+stopifnot(identical(summits$TSS, c("TSS_1", "TSS_2")),
+          identical(summits$Summit, (start(result) + end(result)) %/% 2L))
 unlink(tmp, recursive = TRUE)
 cat("Overlap resolution regressions passed\n")

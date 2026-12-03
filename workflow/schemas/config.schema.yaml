@@ -388,17 +388,41 @@ properties:
         default: "region"
         description: >
           What tss_min_cpm and tss_min_samples judge. "region" sums the CPM of
-          TSSs within tss_region_gap of each other and keeps every TSS of a
-          passing region, so the weaker sites of an expressed promoter stay;
-          "site" judges each TSS alone.
-      tss_region_gap:
+          the TSSs of a TSS region (tss_region_summit_distance and
+          tss_region_max_width; the gene and class splits need the annotation,
+          which comes later) and keeps every TSS of a passing region, so the
+          weaker sites of an expressed promoter stay; "site" judges each TSS
+          alone.
+      tss_region_summit_distance:
         type: integer
         minimum: 0
-        default: 100
+        default: 250
         description: >
-          TSSs on one strand within this many bp of each other, or touching,
-          form one TSS region (tss.regions.bed), whose counts are the sums of its
-          TSSs'.
+          TSSs on one strand whose summits lie within this many bp of the
+          previous TSS's form one TSS region (tss.regions.bed), whose counts are
+          the sums of its TSSs'. Replaces tss_region_gap, which measured between
+          window edges; 250 groups like its old default of 100.
+      tss_region_max_width:
+        type: integer
+        minimum: 0
+        default: 750
+        description: >
+          The widest a TSS region may be, in bp. A wider region is cut at its
+          widest summit gap, and so is each piece, until every piece fits or
+          holds a single TSS; 0 leaves regions uncut.
+      tss_region_split_genes:
+        type: boolean
+        default: true
+        description: >
+          With annotation, start a new TSS region where the nearest gene changes,
+          so that no region joins the TSSs of two genes. Ignored without
+          annotation.
+      tss_region_split_classes:
+        type: boolean
+        default: true
+        description: >
+          With annotation, start a new TSS region where the TSS class (pcTSS,
+          ncTSS, teTSS) changes. Ignored without annotation.
       tss_sensitive_min_reps:
         type: integer
         minimum: 1
