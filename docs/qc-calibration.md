@@ -4,9 +4,9 @@ While optimizing csRNA-seq, we tested various protocol parameters (enzyme treatm
 selections and amounts of starting RNA) in Arabidopsis, in biological replicates and each
 library with a matched input, and sequenced a second set of test libraries, some from
 mutants impaired in RNA decay, which carry more unstable transcription. Knowing which
-libraries had worked, and what the failed ones looked like, we used them to set the pipeline's QC cutoffs and its TSS-calling thresholds.
-This page explains what we learned, so you can judge whether the defaults suit your own
-libraries.
+libraries had worked, and what the failed ones looked like, we used them to set the
+pipeline's QC cutoffs and its TSS-calling thresholds. This page explains what we learned,
+so you can judge whether the defaults suit your own libraries.
 
 ## What a failed csRNA-seq library looks like
 
