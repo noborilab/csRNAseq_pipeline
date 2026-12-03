@@ -1,11 +1,12 @@
 # Workflow
 
 The table below lists the rules in `workflow/Snakefile`, roughly in the order they run.
-Each library is trimmed, aligned and turned into a tag directory, and TSSs are called in every library,
-input libraries included. The calls are merged and quantified for the initial QC, then
-built into a consensus set on their summits, quantified again, filtered and normalized
-into `tss.final.bed`, and grouped into TSS regions. Rules that a configuration switches
-off (an index that already exists, the ratio screen, annotation) do not run.
+Each library is trimmed, aligned and turned into a tag directory, and TSSs are called in
+every library, input libraries included. The calls are merged and quantified for the
+initial QC, then built into a consensus set on their summits, quantified again, filtered
+and normalized into `tss.final.bed`, and grouped into TSS regions. Rules that a
+configuration switches off (an index that already exists, the ratio screen, annotation) do
+not run.
 
 | Rule | Step |
 |------|------|
