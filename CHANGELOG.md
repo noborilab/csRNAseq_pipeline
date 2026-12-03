@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `docs/qc-calibration.md` is merged into `docs/why-these-defaults.md`, which now holds
   the test libraries and measurements behind the QC cutoffs and TSS-calling thresholds
   next to the reasoning behind the other defaults.
+- The README's rule table moved to `docs/workflow.md`, and its configuration table gave way
+  to the few keys a first run needs, with `docs/configuration.md` for the rest.
 
 ## [0.21.0] - 2026-12-03
 
