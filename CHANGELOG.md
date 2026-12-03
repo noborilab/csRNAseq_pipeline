@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-03
+
 ### Added
 - TSS regions can be capped in width and split by gene and by TSS class:
   - `filtering/tss_region_max_width` (750 bp; 0 never cuts) cuts a wider region at its
@@ -833,7 +835,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read is forward-strand, which had crashed `rtracklayer::export.bw()`.
 - `zcat` on macOS cannot decompress `.gz` files; replaced with `gzip -dc` throughout.
 
-[Unreleased]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.17.0...v0.18.0
