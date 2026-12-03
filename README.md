@@ -224,10 +224,11 @@ the HOMER callers emit rows in the order their threads finish, and the raw bigWi
 byte-identical between runs.
 
 Four things still differ between two runs, none of them a result: the wall-clock records
-in `benchmarks/`, the tool logs in `logs/`, `run_info.txt` (which is meant to be unique per run),
-and, with the HOMER callers, one line of `tss/{sample}.stats.txt`, where HOMER records the
-random draw it used for its temporary filenames. If you run into a different output directory, further files
-differ, but only where a tool records its own command line, absolute paths included.
+in `benchmarks/`, the tool logs in `logs/`, `run_info.txt` (which is meant to be unique per
+run), and, with the HOMER callers, one line of `tss/{sample}.stats.txt`, where HOMER records
+the random draw it used for its temporary filenames. If you write to a different output
+directory, further files differ, but only where a tool records its own command line,
+absolute paths included.
 
 ## AI disclosure
 
