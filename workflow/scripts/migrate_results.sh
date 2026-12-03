@@ -78,6 +78,9 @@ fi
 # region annotation next to the TSS annotation, and both levels' per-library thick BEDs in
 # one folder (their names already say which level)
 for f in "$out"/annotation/regions/bed_thick/*; do move "$f" "$out/annotation/bed_thick"; done
+# the marker Snakemake leaves in a directory() output, which the glob above skips and which
+# would keep the folder from being removed (the BEDs are listed outputs now)
+rm -f "$out/annotation/regions/bed_thick/.snakemake_timestamp"
 rmdir "$out/annotation/regions/bed_thick" 2> /dev/null || true
 for f in "$out"/annotation/regions/*; do
     if [[ -f "$f" ]]; then move "$f" "$out/annotation"; fi
