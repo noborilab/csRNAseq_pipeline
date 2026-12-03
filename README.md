@@ -106,37 +106,25 @@ regenerate the fixtures.
 ## Configuration
 
 `config/config.yaml` is validated against `workflow/schemas/config.schema.yaml`, which
-carries a description and a default for every key. The keys below are the ones worth
-understanding before a first run, and [`docs/configuration.md`](docs/configuration.md)
-covers each of them in full.
+carries a description and a default for every key. A first run needs only four inputs:
 
-| Key | What it does | Default |
-|---|---|---|
-| `sample_table` | TSV of libraries, keyed on `sample_name` and `sample_type`, with `input_name` to share one input library across conditions | required |
-| `chrom_sizes` | Two-column TSV that decides which chromosomes survive the whole pipeline; omit organellar chromosomes here to exclude them | required |
-| `genome_fasta` | Genome FASTA, from which the aligner index is built and which csrnatss and the QC plots read | required with csrnatss |
-| `program / genome_index` | Aligner index, built from `genome_fasta` when it is absent | required |
-| `program / homer / tss / program`, `sensitive` | The TSS caller (the vendored `csrnatss`, or HOMER's `findcsRNATSS.pl` or `findcsRNATSR.pl`) and, with csrnatss, its sensitive tier. The caller's settings sit under `program / homer` whichever caller runs | `csrnatss`, `false` |
-| `program / homer / tss / gtf` | Gene annotation (plain or gzipped) for TSS calling. Without it (or, with the HOMER callers, an installed HOMER genome, which brings its own) the caller cannot pick a per-library enrichment threshold and falls back to `default_log2_fold`. Adding one changes your TSS calls, so it is better not to switch mid-project | empty |
-| `program / homer / tss / pseudo_count`, `default_log2_fold`, `local_fold` | The caller's thresholds, HOMER's own, which csrnatss shares | HOMER's values |
-| `program / homer / genome` | With the HOMER callers: an installed HOMER genome name, or a genome FASTA | empty |
-| `program / keep_unmapped_sample`, `keep_below_mapq_sample` | Retain this many discarded reads per library, so you can check afterwards what they were | 0 |
-| `qc / organelle_chroms` | Chromosomes treated as organellar when computing `PctNuclear` | `["Pt", "Mt"]` |
-| `qc / min_pct_nuclear`, `min_s_depletion`, `max_pretrna_pct`, `min_cs_frip` | FAIL thresholds behind `Status` in the initial QC table, the table that can change a run (a `min_cs_frip` of 0 is off) | 75, 3, 1, 0 |
-| `qc / min_log2_fold`, `min_repl_cor` | WARN only: a learned enrichment threshold, or a replicate group's correlation, below these | 0, 0.8 |
-| `qc / min_cs_frip_final`, `min_pct_nuclear_final` | Thresholds for the final QC table, which measures a different region and so needs its own | fall back to the above |
-| `qc / plots` | Draw the QC plots and the page to browse them | `true` |
-| `filtering / exclude_failed_from_consensus` | Keep a failed library's clusters out of the consensus union | `False` |
-| `filtering / tss_min_reps` | Replicates a TSS must appear in to enter the consensus set | 1 |
-| `filtering / tss_sensitive_min_reps` | Replicates needed by a consensus TSS that only csrnatss's sensitive calls support | 2 |
-| `filtering / tss_merge`, `tss_merge_distance` | Merge the libraries' calls on their summits (calls whose summits lie within the distance form one TSS) or as the union of overlapping windows | `summit`, 25 |
-| `filtering / tss_region_summit_distance`, `tss_region_max_width` | TSSs on one strand whose summits are within this many bp form one TSS region, cut where wider than the maximum (0 never cuts) | 250, 750 |
-| `filtering / tss_region_split_genes`, `tss_region_split_classes` | With annotation, start a new TSS region where the gene or the TSS class changes | `true`, `true` |
-| `filtering / tss_min_cpm`, `tss_min_samples` | CPM filter applied before TMMwsp normalization | 0, 1 |
-| `filtering / tss_cpm_level` | Whether `tss_min_cpm` judges TSS regions (keeping all their TSSs) or single TSSs | `region` |
-| `filtering / tss_srna_sizes` | Read lengths to treat as uncapped small RNA, dropping clusters dominated by them | `[]` |
-| `filtering / tss_max_top_sizes_fraction` | Drops clusters concentrated in their own commonest read lengths, catching contaminants no size list names | 1, disabled |
-| `annotation / enable`, `gff3`, `te_id_pattern`, `te_gene_biotype` | Annotate the final TSSs (needs the GTF), optionally with gene symbols and transposable elements from a GFF3 | `false` |
+- `sample_table`, a TSV of libraries keyed on `sample_name` and `sample_type`, with `input_name`
+  to share one input library across conditions (see `config/samples_example.tsv`);
+- `chrom_sizes`, a two-column TSV that decides which chromosomes survive the whole
+  pipeline, so leave organellar chromosomes out of it to exclude them;
+- `genome_fasta`, from which the aligner index is built and which csrnatss and the QC
+  plots read;
+- `program / genome_index`, the aligner index, built from `genome_fasta` when absent.
+
+Two more are worth setting from the start. A gene annotation in
+`program / homer / tss / gtf` lets the TSS caller learn an enrichment threshold for each
+library (without one it falls back to `default_log2_fold`, and adding one later changes
+the calls, so it is better not to switch mid-project), and
+`filtering / exclude_failed_from_consensus` keeps a failed library's calls out of the
+TSS set every other library is quantified over.
+
+[`docs/configuration.md`](docs/configuration.md) covers everything else: the callers, the
+QC thresholds, merging, TSS regions, the CPM and read-size filters, and annotation.
 
 ## Workflow
 
