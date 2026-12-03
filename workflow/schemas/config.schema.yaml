@@ -282,8 +282,9 @@ properties:
                   findcsRNATSS.pl vendored in workflow/tools, which needs no HOMER
                   install and differs from it in a few ways described in
                   docs/configuration.md. findcsRNATSS.pl and findcsRNATSR.pl run
-                  HOMER itself (they give identical calls, but findcsRNATSR.pl finds
-                  HomerConfig only when HOMER's bin directory is on PERL5LIB) and need
+                  HOMER itself (they give identical calls, but in HOMER v5.1
+                  findcsRNATSR.pl finds HomerConfig only when HOMER's bin directory is
+                  on PERL5LIB) and need
                   program/homer/genome.
               sensitive:
                 type: boolean

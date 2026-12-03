@@ -189,9 +189,9 @@ with `program / homer / genome` set and at least three cores (`findcsRNATSS.pl` 
 runs three threads). The two are the same program: `findcsRNATSS.pl` describes itself as
 a legacy placeholder and points at `findcsRNATSR.pl`, and their output tables are
 identical row for row, so switching changes only file names and labels, which the pipeline
-normalizes. `findcsRNATSR.pl` ships with an unpatched `use lib` pointing at its author's
-own install, though, so it finds `HomerConfig` only when HOMER's `bin` is on `PERL5LIB`;
-check that inside your container before choosing it.
+normalizes. In HOMER v5.1, though, `configureHomer.pl` leaves `findcsRNATSR.pl` with a
+`use lib` pointing at its author's own install, so it finds `HomerConfig` only when HOMER's
+`bin` is on `PERL5LIB`; check that inside your container before choosing it.
 
 ```yaml
 program:

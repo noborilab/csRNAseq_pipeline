@@ -209,9 +209,9 @@ if TSS_GTF:
 
 # findcsRNATSS.pl announces itself as a legacy placeholder for findcsRNATSR.pl. The two
 # are the same program (81 diff lines, all renames and help text) and produce identical
-# tables, so switching is safe, but TSR ships with an unpatched "use lib" pointing at the
-# author's own install, so it only resolves HomerConfig when HOMER's bin directory is on
-# PERL5LIB.
+# tables, so switching is safe, but in HOMER v5.1 configureHomer.pl leaves TSR with a "use
+# lib" pointing at the author's own install, so it only resolves HomerConfig when HOMER's
+# bin directory is on PERL5LIB.
 #
 # csrnatss (vendored, built by build_tool) is the default caller: a C port of
 # findcsRNATSS.pl that reads gzipped tag directories, needs no HOMER install and adds the

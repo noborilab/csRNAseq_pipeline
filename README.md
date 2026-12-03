@@ -73,6 +73,20 @@ HOMER callers, since `findcsRNATSS.pl` always runs three threads.
 snakemake --cores 6 --configfile config/config.yaml        # add -n for a dry run first
 ```
 
+## Documentation
+
+- [`docs/configuration.md`](docs/configuration.md), the configuration guide, including
+  [stricter discovery options](docs/configuration.md#stricter-discovery-options) and the
+  optional depth-normalized ratio screen.
+- [`docs/reproducibility.md`](docs/reproducibility.md), environment snapshots, reference
+  fingerprints and track normalization.
+- [`docs/qc-metrics.md`](docs/qc-metrics.md), every QC column, what the numbers do not
+  mean, and the supporting files under `qc/`.
+- [`docs/why-these-defaults.md`](docs/why-these-defaults.md), the reasoning and the test
+  libraries behind the defaults, the QC cutoffs and the TSS-calling thresholds.
+- [`tests/README.md`](tests/README.md), the test suite and its fixtures.
+- `CHANGELOG.md`, what changed and why, release by release.
+
 ## Testing
 
 The test suite in `tests/` is built around a small synthetic genome and a set of synthetic
@@ -214,20 +228,6 @@ in `benchmarks/`, the tool logs in `logs/`, `run_info.txt` (which is meant to be
 and, with the HOMER callers, one line of `tss/{sample}.stats.txt`, where HOMER records the
 random draw it used for its temporary filenames. If you run into a different output directory, further files
 differ, but only where a tool records its own command line, absolute paths included.
-
-## Documentation
-
-- [`docs/configuration.md`](docs/configuration.md), the configuration guide, including
-  [stricter discovery options](docs/configuration.md#stricter-discovery-options) and the
-  optional depth-normalized ratio screen.
-- [`docs/reproducibility.md`](docs/reproducibility.md), environment snapshots, reference
-  fingerprints and track normalization.
-- [`docs/qc-metrics.md`](docs/qc-metrics.md), every QC column, what the numbers do not
-  mean, and the supporting files under `qc/`.
-- [`docs/why-these-defaults.md`](docs/why-these-defaults.md), the reasoning and the test
-  libraries behind the defaults, the QC cutoffs and the TSS-calling thresholds.
-- [`tests/README.md`](tests/README.md), the test suite and its fixtures.
-- `CHANGELOG.md`, what changed and why, release by release.
 
 ## AI disclosure
 

@@ -226,8 +226,11 @@ why an rRNA percentage computed from the filtered BAM can come out implausibly l
 HOMER's `findcsRNATSS.pl` calls itself a legacy placeholder and points at
 `findcsRNATSR.pl`, but the two are the same program; the diff is renames and help text,
 and a row-for-row comparison on a full-size library found their output tables identical.
-Of the two HOMER callers, the legacy name is the safer choice only because
-`findcsRNATSR.pl` ships with an unpatched `use lib` pointing at its author's own install.
+Of the two HOMER callers, the legacy name is the safer choice only because of how HOMER
+v5.1 installs them: `configureHomer.pl` rewrites the `use lib` line of `findcsRNATSS.pl` to
+point at your install, but `findcsRNATSR.pl` keeps the one pointing at its author's own
+install, so it finds `HomerConfig` only when HOMER's `bin` is on `PERL5LIB`. (Other HOMER
+versions may differ, so check the third line of the script in yours.)
 
 ## Limits
 
