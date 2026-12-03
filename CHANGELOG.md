@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `docs/qc-calibration.md` is merged into `docs/why-these-defaults.md`, which now holds
+  the test libraries and measurements behind the QC cutoffs and TSS-calling thresholds
+  next to the reasoning behind the other defaults.
+
 ## [0.21.0] - 2026-12-03
 
 ### Added

@@ -471,7 +471,7 @@ a matched input, set `qc / trnas` or `min_cs_frip` to avoid that.
 
 These thresholds are calibrated on Arabidopsis and on two kinds of failure, loss of the
 capped signal and uncapped RNA, as
-[Where the QC cutoffs and TSS-calling thresholds come from](qc-calibration.md) describes,
+[Why these defaults](why-these-defaults.md#qc-cutoffs) describes,
 so check them against known good and bad libraries of your own. They reach the QC rules as
 params, so changing one reruns the QC tables.
 

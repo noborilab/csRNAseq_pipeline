@@ -10,7 +10,7 @@ Status has been decided on the unrounded ones. The sizes of the TSS set, which b
 the run rather than to a library, are in `run_info.txt`. Before acting on
 any of these numbers, please read [Reading these numbers](#reading-these-numbers); the
 QC status and the cutoffs behind it are explained in
-[Where the QC cutoffs and TSS-calling thresholds come from](qc-calibration.md).
+[Why these defaults](why-these-defaults.md#qc-cutoffs).
 
 ## Columns
 

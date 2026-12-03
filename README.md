@@ -224,10 +224,8 @@ differ, but only where a tool records its own command line, absolute paths inclu
   fingerprints and track normalization.
 - [`docs/qc-metrics.md`](docs/qc-metrics.md), every QC column, what the numbers do not
   mean, and the supporting files under `qc/`.
-- [`docs/why-these-defaults.md`](docs/why-these-defaults.md), the measurements behind the
-  defaults and thresholds.
-- [`docs/qc-calibration.md`](docs/qc-calibration.md), the protocol tests and libraries
-  behind the QC cutoffs and TSS-calling thresholds.
+- [`docs/why-these-defaults.md`](docs/why-these-defaults.md), the reasoning and the test
+  libraries behind the defaults, the QC cutoffs and the TSS-calling thresholds.
 - [`tests/README.md`](tests/README.md), the test suite and its fixtures.
 - `CHANGELOG.md`, what changed and why, release by release.
 
