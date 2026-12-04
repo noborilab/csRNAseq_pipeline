@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-04
+
 ### Changed
 - `filtering/tss_region_split_classes` splits TSS regions where the TSS's location
   (promoter, intragenic, intergenic) changes, not its pcTSS/ncTSS class, which cut some
@@ -856,7 +858,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read is forward-strand, which had crashed `rtracklayer::export.bw()`.
 - `zcat` on macOS cannot decompress `.gz` files; replaced with `gzip -dc` throughout.
 
-[Unreleased]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.22.1...HEAD
+[0.22.1]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.22.0...v0.22.1
 [0.22.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.19.0...v0.20.0
