@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-04
+
 ### Added
 
 - `program / collapse_reads` (on by default) aligns each distinct read sequence once with
@@ -14,8 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `bfqutils collapse` into one record per sequence, named with its number of reads, and
   bam2td `-collapsed` counts each alignment that many times. bwa ignores base qualities, so
   the tag directories and everything after them are unchanged, and the alignment
-  accounting is weighted to stay in reads. The aligner's work then grows with the
-  number of distinct sequences rather than reads. `program / collapse_memory_mb`
+  accounting is weighted to stay in reads. On one of our test libraries, 109.5 million
+  reads collapsed to 16.3 million sequences in 77 s, alignment took 7 minutes instead of
+  37.5, and the tag directory was identical to the one from aligning every read; only
+  five MAPQ 0 multi-mappers moved from unmapped to below-MAPQ in `aln.raw.txt`, since bwa
+  places each such read at random and flags as unmapped a placement that straddles two
+  chromosomes. `program / collapse_memory_mb`
   (2048) caps each library's table of sequences. Switching it on reruns alignment in an
   existing project, so set `collapse_reads: false` to keep the alignments of a project
   begun with an earlier version.
@@ -32,7 +38,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   2 GB (from 8 GB), and the raw and normalized bigWigs and each library's QC plots
   2.5 GB (from 4 GB). With a 30 GB budget, alignment no longer runs three libraries at
   a time when the cores allow eight.
-
 - `docs/qc-calibration.md` is merged into `docs/why-these-defaults.md`, which now holds
   the test libraries and measurements behind the QC cutoffs and TSS-calling thresholds
   next to the reasoning behind the other defaults.
@@ -867,7 +872,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read is forward-strand, which had crashed `rtracklayer::export.bw()`.
 - `zcat` on macOS cannot decompress `.gz` files; replaced with `gzip -dc` throughout.
 
-[Unreleased]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/noborilab/csRNAseq_pipeline/compare/v0.18.0...v0.19.0
