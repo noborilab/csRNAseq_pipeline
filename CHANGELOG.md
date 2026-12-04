@@ -19,9 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accounting is weighted to stay in reads. On one of our test libraries, 109.5 million
   reads collapsed to 16.3 million sequences in 77 s, alignment took 7 minutes instead of
   37.5, and the tag directory was identical to the one from aligning every read; only
-  five MAPQ 0 multi-mappers moved from unmapped to below-MAPQ in `aln.raw.txt`, since bwa
-  places each such read at random and flags as unmapped a placement that straddles two
-  chromosomes. `program / collapse_memory_mb`
+  five MAPQ 0 multi-mappers moved from unmapped to below-MAPQ in `aln.raw.txt`, most
+  likely because bwa places each such read at random and flags as unmapped a placement
+  that straddles two chromosomes. `program / collapse_memory_mb`
   (2048) caps each library's table of sequences. Switching it on reruns alignment in an
   existing project, so set `collapse_reads: false` to keep the alignments of a project
   begun with an earlier version.
