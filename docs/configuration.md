@@ -338,9 +338,13 @@ A region is built in three steps:
 1. **Chaining.** TSSs on one strand are taken in summit order (each TSS's summit is in
    `consensus/tss.consensus.summits.txt` in `intermediate_dir`), and a new region starts wherever the next
    summit lies more than `tss_region_summit_distance` (250 bp) from the previous one.
-2. **Gene and class splits.** With annotation enabled, a new region also starts wherever
-   the TSS's gene (the gene of its nearest feature, so isoforms of one gene count as
-   one) or its class (pcTSS, ncTSS, teTSS) differs from the TSS before it. Each split can
+2. **Gene and location splits.** With annotation enabled, a new region also starts
+   wherever the TSS's gene (the gene of its nearest feature, so isoforms of one gene
+   count as one) or its location (promoter, intragenic or intergenic) differs from the
+   TSS before it, so that a gene's promoter and the TSSs inside its body stay apart. The
+   location rather than the pcTSS/ncTSS class, because tssUtils calls a sense TSS just
+   downstream of an annotated TSS (outside any annotated 5′ UTR) ncTSS, and splitting on
+   that would cut one promoter in two. Each split can
    be turned off with `tss_region_split_genes` or `tss_region_split_classes`, and both are
    ignored without annotation.
 3. **Width cap.** A region wider than `tss_region_max_width` (750 bp, from its first window
@@ -353,21 +357,21 @@ its calls were. (Before, `tss_region_gap` measured between window edges, so its 
 reached summits about 250 bp apart for 150 bp windows and further for broad ones; a config
 that still sets it stops with a message, since an old 100 would now chain far less.) The
 default of 250 bp groups like the old default, and the cap and the splits then keep each
-region to one promoter. On our test libraries, the 102,282 final TSSs of a
+region to one promoter. On our test libraries, the 102,188 final TSSs of a
 csrnatss run with `sensitive: true` formed regions as follows (with each TSS's strongest
 position standing in for its summit):
 
 | | Regions | Widest | Over 500 bp | Joining two genes | Multi-TSS promoters split |
 |---|---|---|---|---|---|
-| window gap 100 bp (before) | 62,966 | 1,818 bp | 2,155 | 1,001 | 10.7% |
-| summits within 250 bp | 62,991 | 1,818 bp | 2,159 | 998 | 10.7% |
-| ... with the cap and both splits (the defaults) | 66,931 | 750 bp | 1,226 | 0 | 11.1% |
-| summits within 200 bp, cap and splits | 69,340 | 750 bp | 703 | 0 | 18.9% |
+| window gap 100 bp (before) | 62,976 | 1,818 bp | 2,137 | 1,000 | 10.8% |
+| summits within 250 bp | 62,955 | 1,818 bp | 2,155 | 997 | 10.8% |
+| ... with the cap and both splits (the defaults) | 66,161 | 750 bp | 1,227 | 0 | 11.1% |
+| summits within 200 bp, cap and splits | 68,630 | 750 bp | 695 | 0 | 18.8% |
 
 The last column is the share of genes with two or more protein-coding TSSs in their
 promoter whose TSSs fall in more than one region, which is what tighter grouping costs:
 summits within 100 bp split 55% of them. The splits themselves cost almost nothing, since
-the TSSs they separate belong to different genes or kinds of TSS.
+the TSSs they separate belong to different genes, or to a promoter and a gene body.
 
 ## `filtering / tss_min_cpm`, `tss_min_samples` and `tss_cpm_level`
 

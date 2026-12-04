@@ -6,7 +6,8 @@ suppressWarnings(suppressMessages(suppressPackageStartupMessages({
 # TSS regions: the final TSSs, which are single initiation sites, grouped as
 # tss_grouping.R describes. TSSs on one strand chain while their summits lie within
 # filtering/tss_region_summit_distance bp, with annotation a new region starts where the
-# gene or the TSS class changes, and a region wider than filtering/tss_region_max_width is
+# gene or the TSS's location (promoter, intragenic, intergenic) changes, and a region wider
+# than filtering/tss_region_max_width is
 # cut at its widest summit gap until it fits. A broad promoter with several initiation
 # sites becomes one region. Each region spans its TSSs' windows (so regions cut from one
 # chain can overlap a little), and its counts are the sums of its TSSs' raw counts and
@@ -29,7 +30,9 @@ if (length(snakemake@input[["sites"]])) {
     splits <- c(splits, "gene")
   }
   if (isTRUE(p[["split_classes"]])) {
-    keys$class <- sites$TSSTypeCoding[i]
+    # Location rather than pcTSS/ncTSS: tssUtils calls a sense TSS just downstream of an
+    # annotated TSS (outside any 5' UTR) ncTSS, which would cut one promoter in two
+    keys$class <- sites$TSSTypeLocation[i]
     splits <- c(splits, "class")
   }
 }

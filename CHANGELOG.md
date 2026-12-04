@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `filtering/tss_region_split_classes` splits TSS regions where the TSS's location
+  (promoter, intragenic, intergenic) changes, not its pcTSS/ncTSS class, which cut some
+  promoters in two.
+
 ## [0.22.0] - 2026-12-04
 
 ### Added

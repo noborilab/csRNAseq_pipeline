@@ -146,7 +146,7 @@ results most analyses start from:
 | `tss.final.bed` | The final TSS set (BED6), one initiation site per TSS. |
 | `tss.final.raw.txt`, `tss.final.cpm.txt` | Raw tag counts, and TMMwsp-normalized CPM, per TSS per csRNA library, in `tss.final.bed` order. |
 | `tss.final.in.raw.txt` | Raw counts for the same set in the input libraries, used by the final QC. |
-| `tss.regions.bed`, `tss.regions.members.txt` | TSS regions, i.e. final TSSs on one strand whose summits lie within `tss_region_summit_distance` (250 bp) of each other, at most `tss_region_max_width` (750 bp) wide and, with annotation, split where the gene or TSS class changes, so that a broad promoter with several initiation sites is one region. The BED score is the number of TSSs, and the members table gives each TSS's region. |
+| `tss.regions.bed`, `tss.regions.members.txt` | TSS regions, i.e. final TSSs on one strand whose summits lie within `tss_region_summit_distance` (250 bp) of each other, at most `tss_region_max_width` (750 bp) wide and, with annotation, split where the gene or TSS location (promoter, intragenic, intergenic) changes, so that a broad promoter with several initiation sites is one region. The BED score is the number of TSSs, and the members table gives each TSS's region. |
 | `tss.regions.raw.txt`, `tss.regions.cpm.txt` | Raw counts and CPM per region, summed from its TSSs. |
 | `norm_factors.txt` | edgeR TMMwsp factors and per-million multipliers, based on retained TSS counts. |
 | `qc_final_{cs,in}.txt` | Per-library QC on the final set, with each library's `Status`. |

@@ -114,7 +114,8 @@ filtering:
   tss_sensitive_min_reps: 2
   # TSS regions: TSSs on one strand whose summits lie within tss_region_summit_distance bp
   # of each other, cut where wider than tss_region_max_width bp (0 never cuts), and,
-  # with annotation, split where the gene or the TSS class changes
+  # with annotation, split where the gene or the TSS location (promoter, intragenic,
+  # intergenic) changes
   tss_region_summit_distance: 250
   tss_region_max_width: 750
   tss_region_split_genes: true

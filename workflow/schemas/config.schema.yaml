@@ -443,8 +443,10 @@ properties:
         type: boolean
         default: true
         description: >
-          With annotation, start a new TSS region where the TSS class (pcTSS,
-          ncTSS, teTSS) changes. Ignored without annotation.
+          With annotation, start a new TSS region where the TSS's location
+          (promoter, intragenic, intergenic) changes, so that a gene's promoter and
+          the TSSs inside its body are separate regions. Ignored without
+          annotation.
       tss_sensitive_min_reps:
         type: integer
         minimum: 1

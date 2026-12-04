@@ -8,7 +8,7 @@ Every final TSS belongs to exactly one region on its strand that contains it. Wi
 region, neighbouring summits lie within filtering/tss_region_summit_distance (250 by
 default), and a region holding more than one TSS is at most filtering/tss_region_max_width
 (750) wide. Neighbouring regions whose summits are that close were split for a reason:
-the gene or class changes between them (when annotation ran), or together with the
+the gene or location changes between them (when annotation ran), or together with the
 regions they chain to they would exceed the width cap. Each region's raw counts are the
 sums of its TSSs'.
 """
@@ -72,7 +72,7 @@ def main(outdir):
     key = {}
     if os.path.exists(anno_path):
         with open(anno_path) as fh:
-            key = {r["TSS"]: (r["GeneID"], r["TSSTypeCoding"])
+            key = {r["TSS"]: (r["GeneID"], r["TSSTypeLocation"])
                    for r in csv.DictReader(fh, delimiter="\t")}
     of = {}
     for m in members:
@@ -89,7 +89,7 @@ def main(outdir):
         info.append((c, st, sm[0], sm[-1], s, e, key.get(ids[0]), key.get(ids[-1])))
     info.sort()
     # Runs of neighbouring regions that chaining alone would have joined: summits close,
-    # and no change of gene or class between them. Only the width cap can have cut such
+    # and no change of gene or location between them. Only the width cap can have cut such
     # a run, so it must be wider than the cap.
     run = [info[0]]
     def check_run(run):
@@ -106,7 +106,7 @@ def main(outdir):
             run = [cur]
     check_run(run)
     ok(f"{len(tss)} TSSs in {len(regions)} regions, chained within {DISTANCE} bp and "
-       f"at most {MAX_WIDTH} bp wide" + (", split by gene and class" if key else ""))
+       f"at most {MAX_WIDTH} bp wide" + (", split by gene and location" if key else ""))
 
     raw = table(os.path.join(outdir, "tss.final.raw.txt"), "TSS")
     rraw = table(os.path.join(outdir, "tss.regions.raw.txt"), "Region")
