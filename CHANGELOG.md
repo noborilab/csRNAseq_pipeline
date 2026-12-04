@@ -10,39 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.22.0] - 2026-12-04
 
 ### Added
-
-- `program / collapse_reads` (on by default) aligns each distinct read sequence once with
-  bwa-aln or bwa-mem: new rule `collapse_reads` collapses the trimmed reads with
-  `bfqutils collapse` into one record per sequence, named with its number of reads, and
-  bam2td `-collapsed` counts each alignment that many times. bwa ignores base qualities, so
-  the tag directories and everything after them are unchanged, and the alignment
-  accounting is weighted to stay in reads. On one of our test libraries, 109.5 million
-  reads collapsed to 16.3 million sequences in 77 s, alignment took 7 minutes instead of
-  37.5, and the tag directory was identical to the one from aligning every read; only
-  five MAPQ 0 multi-mappers moved from unmapped to below-MAPQ in `aln.raw.txt`, most
-  likely because bwa places each such read at random and flags as unmapped a placement
-  that straddles two chromosomes. `program / collapse_memory_mb`
-  (2048) caps each library's table of sequences. Switching it on reruns alignment in an
-  existing project, so set `collapse_reads: false` to keep the alignments of a project
-  begun with an earlier version.
+- `program/collapse_reads` (on by default, bwa only): identical reads are collapsed before
+  alignment and counted back in by bam2td, giving the same tag directories in a fraction
+  of the alignment time. Set it to false in an existing project to avoid realigning.
+- `program/collapse_memory_mb` (2048) caps the collapse table per library.
 
 ### Changed
-
-- The QC plots are drawn one job per library (new rule `qc_plots_library`), with
-  `qc_plots` drawing the plots across libraries and the page.
-- Vendored bfqutils v1.6.0 (new `collapse` subcommand) and bam2td v0.4.0 (new
-  `-collapsed` option).
-- Rules declare memory closer to what they use, which matters once Snakemake is given
-  `--resources mem_mb`: alignment with bwa declares the index plus samtools sort's
-  buffers (about 2.3 GB for Arabidopsis, down from 8 GB), TSS calling with csrnatss
-  2 GB (from 8 GB), and the raw and normalized bigWigs and each library's QC plots
-  2.5 GB (from 4 GB). With a 30 GB budget, alignment no longer runs three libraries at
-  a time when the cores allow eight.
-- `docs/qc-calibration.md` is merged into `docs/why-these-defaults.md`, which now holds
-  the test libraries and measurements behind the QC cutoffs and TSS-calling thresholds
-  next to the reasoning behind the other defaults.
-- The README's rule table moved to `docs/workflow.md`, and its configuration table gave way
-  to the few keys a first run needs, with `docs/configuration.md` for the rest.
+- QC plots are drawn one job per library (`qc_plots_library`).
+- Memory declarations match measured use (bwa alignment from the index size), so
+  `--resources mem_mb` no longer throttles alignment.
+- Vendored bfqutils v1.6.0 and bam2td v0.4.0.
+- `docs/qc-calibration.md` merged into `docs/why-these-defaults.md`; the README's rule and
+  configuration tables moved to `docs/workflow.md` and `docs/configuration.md`.
 
 ## [0.21.0] - 2026-12-03
 
